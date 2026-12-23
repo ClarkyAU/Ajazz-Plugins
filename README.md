@@ -6,6 +6,7 @@ Plugins for the **Ajazz "Stream Dock AJAZZ Global"** software (3.10.x) on the **
 
 | Plugin | What it does | ID | Version | Folder |
 |---|---|---|---|---|
+| **Bambu Monitor** | Bambu Lab printer status, temperatures, filament and controls | `com.clarkyau.bambumonitor` | 2.1.6 | [plugins/bambu-monitor](plugins/bambu-monitor) |
 | **iCUE Battery** | Real battery % of a Corsair headset | `com.clarkyau.icuebattery` | 1.0.0 | [plugins/icue-battery](plugins/icue-battery) |
 | **Media (Now Playing)** | Album art, title, progress and media buttons | `com.clarkyau.nowplaying` | 2.0.0 | [plugins/media](plugins/media) |
 | **Mouse Info** | Wireless mouse battery, connection and profile | `com.clarkyau.mouseinfo` | 1.3.0 | [plugins/mouse-info](plugins/mouse-info) |
@@ -14,8 +15,6 @@ Plugins for the **Ajazz "Stream Dock AJAZZ Global"** software (3.10.x) on the **
 | **Smart Home** | Tuya / Smart Life devices on and off | `com.clarkyau.smarthome` | 2.0.0 | [plugins/smart-home](plugins/smart-home) |
 | **Soundpad patch** | Fixes wrong sounds in the store Soundpad plugin | patches `com.hotspot.soundpad` | 1.0.0 | [plugins/soundpad](plugins/soundpad) |
 | **TrueNAS** | Live TrueNAS stats, start/stop apps | `com.clarkyau.truenas` | 1.2.1 | [plugins/truenas](plugins/truenas) |
-
-Not uploaded yet: Bambu.
 
 ## How the repo is laid out
 

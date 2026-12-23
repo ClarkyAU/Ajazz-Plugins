@@ -1,0 +1,433 @@
+{
+  "Actions": [
+    {
+      "UUID": "com.clarkyau.bambumonitor.setup",
+      "Name": "Setup",
+      "Tooltip": "Sign in to your Bambu account. Shows the connection; press to refresh or retry.",
+      "Icon": "static/actions/setup.png",
+      "States": [
+        {
+          "Image": "static/keys/setup.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": true,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.print",
+      "Name": "Print",
+      "Tooltip": "Progress, time left, finish time, status, layer or job. Neighbouring Print keys join up.",
+      "Icon": "static/actions/print.png",
+      "States": [
+        {
+          "Image": "static/keys/print.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": true,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.temp",
+      "Name": "Temperature",
+      "Tooltip": "Nozzle, bed and chamber temperatures, or a temperature graph across keys.",
+      "Icon": "static/actions/temp.png",
+      "States": [
+        {
+          "Image": "static/keys/temp.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": true,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.filament",
+      "Name": "Filament",
+      "Tooltip": "Filament in use, AMS slots, external spool and humidity, or an AMS strip across keys.",
+      "Icon": "static/actions/filament.png",
+      "States": [
+        {
+          "Image": "static/keys/filament.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": true,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.controls",
+      "Name": "Controls",
+      "Tooltip": "Pause / resume, stop, light and print speed.",
+      "Icon": "static/actions/controls.png",
+      "States": [
+        {
+          "Image": "static/keys/controls.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": true,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.progress",
+      "Name": "Print progress (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/print.png",
+      "States": [
+        {
+          "Image": "static/keys/print.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.time",
+      "Name": "Time left (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/print.png",
+      "States": [
+        {
+          "Image": "static/keys/print.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.status",
+      "Name": "Printer status (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/print.png",
+      "States": [
+        {
+          "Image": "static/keys/print.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.infoboard",
+      "Name": "Info board (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/print.png",
+      "States": [
+        {
+          "Image": "static/keys/print.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.ams",
+      "Name": "AMS slot (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/filament.png",
+      "States": [
+        {
+          "Image": "static/keys/filament.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.external",
+      "Name": "External spool (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/filament.png",
+      "States": [
+        {
+          "Image": "static/keys/filament.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.amsunit",
+      "Name": "Whole AMS (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/filament.png",
+      "States": [
+        {
+          "Image": "static/keys/filament.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.pause",
+      "Name": "Pause / Resume (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/controls.png",
+      "States": [
+        {
+          "Image": "static/keys/controls.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.stop",
+      "Name": "Stop print (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/controls.png",
+      "States": [
+        {
+          "Image": "static/keys/controls.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.light",
+      "Name": "Chamber light (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/controls.png",
+      "States": [
+        {
+          "Image": "static/keys/controls.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.speed",
+      "Name": "Print speed (old)",
+      "Tooltip": "Kept for keys made with version 1. Use the actions above for new keys.",
+      "Icon": "static/actions/controls.png",
+      "States": [
+        {
+          "Image": "static/keys/controls.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    },
+    {
+      "UUID": "com.clarkyau.bambumonitor.pagejump",
+      "Name": "Go to page (internal)",
+      "Tooltip": "Used by \"Go to a page\".",
+      "Icon": "static/actions/print.png",
+      "States": [
+        {
+          "Image": "static/keys/print.png",
+          "ShowTitle": false,
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ],
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "VisibleInActionsList": false,
+      "PropertyInspectorPath": "pi/index.html",
+      "Settings": {}
+    }
+  ],
+  "SDKVersion": 1,
+  "Author": "clarkyau",
+  "Name": "Bambu Monitor",
+  "Description": "Live Bambu Lab printer status and controls: progress, time, temperatures, AMS filament, alerts. Uses your Bambu cloud account.",
+  "Icon": "static/plugin.png",
+  "Category": "Bambu Monitor",
+  "CategoryIcon": "static/category.png",
+  "CodePathWin": "plugin/index.js",
+  "Version": "2.1.5",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "3.10.188.226"
+  },
+  "Nodejs": {
+    "Version": "20"
+  }
+}
