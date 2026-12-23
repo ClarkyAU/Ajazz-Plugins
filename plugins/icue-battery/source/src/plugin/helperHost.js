@@ -61,13 +61,18 @@ function create(onState, onStatus) {
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (d) => log.warn('Helper stderr: ' + String(d).trim().slice(0, 500)));
     child.stdin.on('error', () => { /* helper already gone */ });
-    child.on('error', (e) => { log.error('Helper error: ' + e.message); });
-    child.on('exit', (code) => {
-      log.warn('Helper exited with code ' + code);
+    const started = child;
+    function gone() {
+      if (child !== started) return; // already handled
       child = null; buffer = ''; running = false;
       onStatus('stopped');
       schedule();
+    }
+    child.on('error', (e) => {
+      log.error('Helper error: ' + e.message);
+      if (started.pid === undefined) gone(); // it never started, so there will be no 'exit'
     });
+    child.on('exit', (code) => { log.warn('Helper exited with code ' + code); gone(); });
   }
 
   function schedule() {

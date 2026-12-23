@@ -31,13 +31,16 @@ using iCUE's tray icon text (see "Best signal" below).
 - USB RECEIVER over HID (backup when the tray icon is not available): 1B1C:0A97, collection usage page FF42 / usage 0001, 64-byte reports:
   `02 09 02 0F` -> `01 01 02 00 lo hi` battery in tenths of a percent; `02 09 02 10` -> byte 4: 1 charging, 2 on battery
   (method from github.com/chrisingram22/hs80-battery-widget). Wake handshake `02 08 02 13`, `02 08 02 12`, `02 09 02 12` if no answer.
-- Receiver timing: it answers in ~20 ms but only on fixed 24 s ticks, and its charge flag lags the SDK battery-value change by ~18-24 s (tray icon is
-  faster). First report after a restart can take ~80 s, "headset not answering" shows ~70-95 s after switch-off. NEVER run a long property sweep on the
-  reader loop. The helper reads the charge flag first, the battery only every 5th round or on a change, trusts one answer when the SDK battery value just
-  flipped (plugin sends "now" to the helper), and logs "Charge request answered in N ms".
+- Receiver timing (corrected 2026-12-24, 1.0.1): it answers in ~20 ms, any time. The "24 s ticks" seen in 1.0.0 were our own bug: ReadFile and WriteFile
+  shared one synchronous handle, so Windows held each write until the pending read got a report (the headset's ~24 s heartbeat). Use one handle for
+  reading and one for writing. Seen on the PC with 1.0.1: first report ~80 ms after the helper opens the receiver, "headset not answering" after ~6 s.
+  Whether the charge flag itself still lags after the cable goes in is not measured yet. NEVER run a long property sweep on the
+  reader loop. The helper reads the charge flag first, the battery only every 5th round or on a change, and trusts one answer when the SDK battery value just
+  flipped (plugin sends "now" to the helper).
 - Reply matching: property replies have byte 2 == 02; heartbeat replies (byte 2 == 12) are not property replies. **The receiver also
   forwards iCUE's own replies and a reply does not say which property it answers** (seen: iCUE's vendor-id reply 1c1b read as a charge flag of 28).
   So a CHANGE of battery or charge value must be seen twice in a row (a repeat of the last confirmed value needs one read), and the charge flag must be 1 or 2.
+  Twice in a row was not enough for the battery: charge replies (1 or 2) were accepted as 0.1 / 0.2 % at least 8 times, so those two values are refused.
 - Other receiver properties that answer (status byte 3 = 00): 02,03,0d,0e,0f(battery),10(charge),11,12,13,3a,46,47,48,53. Unsupported ids reply with status 05.
 - iCUE's own log shows `Property "ExternalPowerSourcePresent" change not handled` bursts at each plug event, and
   `cue.dev.connection_controller: "HS80 MAX WIRELESS" Wireless -> Disconnected` (also Disconnected -> Wireless, Unknown -> Direct for the PC cable) to the second.
@@ -62,7 +65,7 @@ using iCUE's tray icon text (see "Best signal" below).
 - Not built: press-to-toggle mic, time-left estimate, a Setup-key hint when the tray gauge setting is off (worth adding).
 
 ## Dev notes
-- `node tools/build.js --zip` (rebuild before tests: they run build/), `node test/run-tests.js` (32 scenarios, ~2 min, run in background), `tools/check-cs.ps1` (C# 5 check; for Tray.cs run with `-Path runtime/Tray.cs` and ignore the missing-UIAutomation-type errors on Linux).
+- `node tools/build.js --zip` (rebuild before tests: they run build/), `node test/run-tests.js` (36 scenarios, ~3 min, run in background), `tools/check-cs.ps1` (C# 5 check; for Tray.cs run with `-Path runtime/Tray.cs` and ignore the missing-UIAutomation-type errors on Linux).
 - **Run the tests on Node 20** (the default `node` was 22 once and two timing tests failed there).
 - Lesson: when editing several files in one python snippet, don't reuse a variable across files.
 - Lesson: when something "can't be done", look at what iCUE/other tools do (their logs, tray icon, GitHub projects) and read the vendor's full docs before saying so. The user pushed back, and was right. The user's own hint ("iCUE updates its tray icon") was the answer.

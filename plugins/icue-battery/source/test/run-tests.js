@@ -411,11 +411,54 @@ function checkAll(h, label) {
   await scenario('plugin runs on Node 20, logs the device properties, exits when the host closes', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     await h.settle(500);
-    assert.ok(/Starting iCUE Battery 1\.0\.0\. Node v20/.test(h.log()) || process.version.indexOf('v20') !== 0, 'log: ' + h.log().split('\n')[0]);
+    assert.ok(/Starting iCUE Battery 1\.0\.1\. Node v20/.test(h.log()) || process.version.indexOf('v20') !== 0, 'log: ' + h.log().split('\n')[0]);
     assert.ok(/Device HS80 MAX WIRELESS \(type 8\): iCUE offers properties \[1,2,3,4,5,9\]/.test(h.log()), 'device line missing');
     await h.stop();
     assert.ok(h.host.exited, 'plugin should exit after the host closes');
     assert.strictEqual(h.stderr(), '', 'stderr: ' + h.stderr());
+  });
+
+  await scenario('Setup key appears before the saved settings arrive: the saved device and interval are kept', async () => {
+    const h = await H.start({ helperState: state(6, [HS80(), MOUSE(80)]), globals: { device: 'M1', poll: 60, setupSeen: true }, globalsDelay: 300, appearFirst: [{ ctx: 's', action: 'setup', col: 4, row: 2 }] });
+    await h.settle(1200);
+    assert.strictEqual(h.host.globals.device, 'M1');
+    assert.strictEqual(h.host.globals.poll, 60);
+    await h.stop();
+  });
+
+  await scenario('saved settings never arrive: defaults are used but not saved', async () => {
+    const h = await H.start({ helperState: state(6, [HS80()]), globals: { device: 'M1', poll: 60 }, globalsDelay: 60000, appearFirst: [{ ctx: 's', action: 'setup', col: 4, row: 2 }, { ctx: 'a', col: 0, row: 0 }] });
+    await h.settle(3300);
+    assert.ok(texts(h.svg('a')).includes('47'), 'keys are drawn');
+    assert.strictEqual(h.host.globals.device, 'M1');
+    await h.stop();
+  });
+
+  await scenario('helper cannot be started at all: Setup key says so and it is tried again', async () => {
+    const h = await H.start({ helperCmd: { cmd: path.join(OUT, 'does-not-exist.exe'), args: [] }, globals: { setupSeen: true } });
+    h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }]);
+    await h.settle(2800);
+    assert.deepStrictEqual(texts(h.svg('s')), ['Helper', 'stopped']);
+    const starts = () => (h.log().match(/Starting helper/g) || []).length;
+    assert.ok(starts() >= 2, 'retried by itself');
+    const before = starts();
+    h.press('s', 'setup');
+    await h.settle(400);
+    assert.ok(starts() > before, 'the Setup key tries again');
+    await h.stop();
+  });
+
+  await scenario('receiver answers but the charge state is unclear: "Charging" stays until iCUE has a battery value', async () => {
+    const h = await H.start({ helperState: state(6, [noBattery()], RX(50, true)), globals: { setupSeen: true } });
+    h.appear([{ ctx: 'a', col: 0, row: 0 }]);
+    await h.settle(700);
+    h.setState(state(6, [noBattery()], RX(50, null)));
+    await h.settle(600);
+    assert.ok(texts(h.svg('a')).includes('Charging'), 'still charging: ' + texts(h.svg('a')).join('|'));
+    h.setState(state(6, [HS80({ battery: 51 })], RX(51, null)));
+    await h.settle(600);
+    assert.ok(!texts(h.svg('a')).includes('Charging'), 'unplugged');
+    await h.stop();
   });
 
   // ---- whole-deck previews ----

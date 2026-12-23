@@ -21,7 +21,8 @@ Everything is read through Corsair's official iCUE SDK. The plugin only reads; i
      in or out. The text disappears when the headset is switched off. This is the fastest signal (real time).
   2. **The headset's USB receiver** (Corsair Slipstream 1B1C:0A97, HID usage page FF42 / usage 0001, "get" requests only:
      `02 09 02 0F` = battery in tenths of a percent, `02 09 02 10` = charge flag 1 charging / 2 on battery; method from
-     github.com/chrisingram22/hs80-battery-widget). It answers only on a 24 s tick, so it lags by 20-40 s. It is also forwarded
+     github.com/chrisingram22/hs80-battery-widget). It answers in well under a second. Reading and writing need
+     separate handles: on one shared handle every request waits for the pending read, up to 24 s. It is also forwarded
      iCUE's own replies, so a changed value has to be seen twice in a row. Checked every 5/10/30/60 s (Setup panel).
   3. **The SDK's device connected/disconnected event** (fires on power-off; not always on power-on, so a live battery reading
      overrides an old "disconnected").
@@ -43,7 +44,8 @@ images of the whole deck to `test/out/`.
 
 ## Not covered by tests (needs the real PC)
 Everything below was confirmed on the author's PC with an HS80 MAX Wireless except where noted.
-- Battery %, charging in real time from the tray text, the receiver reading and its 24 s tick, the SDK disconnect event.
+- Battery %, charging in real time from the tray text, the receiver reading, the SDK disconnect event.
+- 1.0.1: the receiver answering at once is confirmed; its charge flag when the cable goes in or out has not been seen yet.
 - Not yet confirmed after the last change: the key going grey the moment the tray text disappears (headset switched off).
 - Other Corsair devices: battery % comes from the SDK and should work, but charging/off detection was only tried on the HS80 MAX.
 - The tray text is English iCUE only. The Setup panel does not yet tell you to switch on "Enable Battery Gauge in Notification Area".

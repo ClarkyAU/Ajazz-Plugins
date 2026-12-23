@@ -35,7 +35,7 @@
   "Category": "iCUE Battery",
   "CategoryIcon": "static/category.png",
   "CodePathWin": "plugin/index.js",
-  "Version": "1.0.0",
+  "Version": "1.0.1",
   "URL": "https://github.com/clarkyau",
   "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
   "Software": { "MinimumVersion": "3.10.188.226" },

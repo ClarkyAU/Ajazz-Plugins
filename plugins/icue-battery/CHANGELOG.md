@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 1.0.1 - 2026-12-24
+
+- The USB receiver is now really checked at the interval you choose. Every request used to wait up to 24 seconds, because reading and writing shared one handle and Windows made the write wait for the pending read.
+- The receiver's charge reply (1 or 2) is no longer taken for a battery level of 0.1 or 0.2 percent, which showed as 0.
+- The saved default device and check interval are no longer replaced by the defaults when the Setup key appears before the saved settings arrive.
+- The charging guess for a PC without a receiver works again. The helper left out the time stamp it depends on; the tests missed it because the fake helper sent one.
+- If PowerShell cannot be started at all, the plugin tries again, and pressing the Setup key does too.
+- An unclear charge reply no longer counts as "not charging".
+- "Search again" subscribes to iCUE's connect and disconnect events again.
+- Removed the "Charge request answered" log line (about two thirds of the log) and the unused property scan.
+- iCUE logs its harmless warning more often than before, because the checks now happen on time.
+- 4 new tests (36 in total).
+
 ## 1.0.0 - 2026-10-26
 
 First version. It was built and tested over 24-26 Oct 2026 and installed on the author's PC as it grew; there were no separate releases before this one.
