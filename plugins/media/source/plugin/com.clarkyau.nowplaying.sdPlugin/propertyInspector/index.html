@@ -27,7 +27,7 @@
   input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; } input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 2px; }
   .hint { color: var(--muted); font-size: 11px; padding: 0 0 6px 32%; margin-left: 10px; margin-top: -2px; }
   .btn { border: 1px solid #555; background: transparent; color: var(--text); font: inherit; padding: 4px 10px; border-radius: 4px; cursor: pointer; }
-  .btn:hover { border-color: #777; } .btn.done { color: #8fd18f; border-color: #5a8a5a; }
+  .btn:hover { border-color: #777; } .btn:disabled { opacity: .6; cursor: default; } .btn.done { color: #8fd18f; border-color: #5a8a5a; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -154,6 +154,15 @@
     <div class="hint">Only change this if things land on the wrong keys.</div>
   </section>
 
+  <section>
+    <h3>Version</h3>
+    <div class="row">
+      <label id="verLabel">Now Playing</label>
+      <div class="ctl"><span id="verText"></span><button class="btn" id="update">Check for updates</button></div>
+    </div>
+    <div class="hint" id="verHint"></div>
+  </section>
+
 <script>
 (function () {
   'use strict';
@@ -177,7 +186,21 @@
   function $(id) { return document.getElementById(id); }
   function send(o) { if (socket && socket.readyState === 1) socket.send(JSON.stringify(o)); }
 
+  // Version row: the plugin does the checking, downloading and installing.
+  function renderUpdate() {
+    var u = state.update || {}, b = $('update');
+    var busy = { checking: 'Checking…', downloading: 'Downloading…', installing: 'Installing…' }[u.status];
+    $('verText').textContent = (u.current || '') + (busy || u.available || u.error || !u.checked ? '' : ' (up to date)');
+    b.textContent = busy || (u.available ? 'Update to ' + u.available : 'Check for updates');
+    b.disabled = !!busy || !u.current;
+    $('verHint').textContent = u.status === 'installing' ? 'The Ajazz software closes and opens again by itself.'
+      : u.error ? 'That did not work: ' + u.error + '.'
+      : u.lastFailure ? 'The last update failed, so the old version was kept: ' + u.lastFailure
+      : u.available ? (u.notes ? u.notes + ' ' : '') + 'Updating closes the Ajazz software and opens it again. Your keys and settings are kept.' : '';
+  }
+
   function render() {
+    renderUpdate();
     document.querySelectorAll('[data-for]').forEach(function (el) {
       el.classList.toggle('hidden', el.getAttribute('data-for').split(' ').indexOf(kind) < 0);
     });
@@ -242,6 +265,12 @@
     send({ event: 'setGlobalSettings', context: uuid, payload: G });
   });
 
+  $('update').addEventListener('click', function () {
+    var u = state.update || {};
+    this.disabled = true;
+    send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: u.available ? 'installUpdate' : 'checkUpdate' } });
+  });
+
   function withDefaults(s) {
     var base = DEFAULTS[kind], out = {}, k;
     for (k in base) out[k] = base[k];
@@ -265,6 +294,7 @@
       send({ event: registerEvent, uuid: uuid });
       send({ event: 'getSettings', context: uuid });
       send({ event: 'getGlobalSettings', context: uuid });
+      send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'panelOpen' } });
     };
     socket.onmessage = function (e) {
       var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }

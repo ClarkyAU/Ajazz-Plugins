@@ -3,10 +3,10 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows what is playing on your PC: album art, title and artist, time, a progress bar and media buttons. It reads Windows' own media controls, so it works with Spotify, Apple Music and other player apps that show in the Windows volume popup. Web browsers and chat apps are ignored. **No sign-in and nothing to install.**
 
 - **Plugin ID:** `com.clarkyau.nowplaying`
-- **Version:** 2.0.1 (24 Dec 2026)
+- **Version:** 2.1.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer and the Ajazz software 3.10.188.226 or newer. It runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 
-The plugin only reads what is playing and sends play/pause, next, previous, volume and mute presses.
+The plugin only reads what is playing and sends play/pause, next, previous, volume and mute presses. It also asks GitHub once a day whether there is a newer version; it sends nothing about you or your music.
 
 ## Keys and settings
 
@@ -36,13 +36,15 @@ Example layout:
 
 ## Install
 
-Use the **build zip** in `releases/` (`com.clarkyau.nowplaying-2.0.1.zip`).
+Use the **build zip** in `releases/` (`com.clarkyau.nowplaying-2.1.0.zip`).
 
 1. Extract the zip (right-click, Extract All).
 2. Double-click `install.bat`. It closes the Ajazz software, installs the plugin and starts the software again.
 3. Drag the Now Playing keys onto your deck.
 
-Running `install.bat` again later updates the plugin and keeps your keys and settings. `uninstall.bat` removes the plugin and keeps your settings. If the old `dev.nowplaying.deck` plugin is installed, the installer moves its keys and settings over and removes it.
+**Updating:** click any Now Playing key and look under **Version** in the settings panel. When a newer version is out, the button there installs it and restarts the Ajazz software. (Versions before 2.1.0 have no button: use `install.bat` once.)
+
+Running `install.bat` again later also updates the plugin and keeps your keys and settings. `uninstall.bat` removes the plugin and keeps your settings. If the old `dev.nowplaying.deck` plugin is installed, the installer moves its keys and settings over and removes it.
 
 (`install.bat` and `uninstall.bat` in this folder are copies for reference; they need `install.ps1`, which is inside the build zip.)
 

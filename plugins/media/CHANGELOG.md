@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2.1.0 - 2026-12-24
+
+- Update button: the settings panel shows when a newer version is on GitHub and installs it with one click.
+- The plugin checks `latest.json` in this repo 20 seconds after it starts and then once a day. Nothing is downloaded or installed until the button is pressed.
+- A download is checked (sha256, right plugin, right version) before anything changes, and the old version is put back if the installer fails.
+- `npm run package` writes the release zips and `latest.json`, and works on Windows without packing `node_modules`.
+
 ## 2.0.1 - 2026-12-24
 
 - Only player apps are shown and controlled. Web browsers and chat apps (Telegram, WhatsApp, Discord) are ignored; the list is `$ignoredApps` in `media.ps1`.

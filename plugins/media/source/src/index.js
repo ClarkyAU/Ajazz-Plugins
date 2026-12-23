@@ -20,6 +20,8 @@ const raster = require('./raster');
 const render = require('./render');
 const layout = require('./layout');
 const { Media, prettyApp } = require('./media');
+const { Updater } = require('./update');
+const { version: VERSION } = require('../package.json');
 const {
   ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, LOOK_KEYS, SHARED_KEYS,
   cleanKeySettings, cleanGlobals, parseColor
@@ -65,7 +67,7 @@ const args = parseArgs(process.argv.slice(2));
 const PORT = args.port || process.argv[3];
 const PLUGIN_UUID = args.pluginUUID || process.argv[5];
 const REGISTER_EVENT = args.registerEvent || process.argv[7] || 'registerPlugin';
-log('starting', { port: PORT, node: process.version, folder: PLUGIN_DIR });
+log('starting', { version: VERSION, port: PORT, node: process.version, folder: PLUGIN_DIR });
 
 const deviceInfo = new Map();
 try {
@@ -179,6 +181,13 @@ function handleHostEvent(msg) {
         scheduleRender();
       } else if (p.type === 'applyAll' && k) {
         applyToAll(k, p.settings || {});
+      } else if (p.type === 'panelOpen' && k) {
+        piContext = context;
+        sendPanelState();
+      } else if (p.type === 'checkUpdate') {
+        updater.check();
+      } else if (p.type === 'installUpdate') {
+        updater.install();
       } else if (p.type === 'globals') {
         applyGlobals(p.settings);
         send({ event: 'setGlobalSettings', context: PLUGIN_UUID, payload: G });
@@ -266,7 +275,7 @@ function sendPanelState() {
   const shared = box ? Object.fromEntries(SHARED_KEYS[k.action].map((key) => [key, box.leader.settings[key]])) : null;
   send({
     event: 'sendToPropertyInspector', action: `${ID}.${k.action}`, context: k.context,
-    payload: { type: 'state', resolved: k.resolved, groupSize, stripSize: k.strip ? k.strip.keys.length : 1, sameKind, shared, side: k.col >= 5, globals: G }
+    payload: { type: 'state', resolved: k.resolved, groupSize, stripSize: k.strip ? k.strip.keys.length : 1, sameKind, shared, side: k.col >= 5, globals: G, update: updater.view() }
   });
 }
 
@@ -527,6 +536,13 @@ function removeOldPlugin(attempt = 0) {
   }
 }
 
+// Updates from GitHub (the settings panel shows the state and has the button).
+const updater = new Updater({
+  current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: HELPER_DIR, log,
+  baseUrl: process.env.NOWPLAYING_UPDATE_URL || undefined // tests
+});
+updater.on('change', sendPanelState);
+
 // ---------------------------------------------------------------------------
 let ready = false;
 raster.init(ASSET_DIR).then(() => {
@@ -534,6 +550,7 @@ raster.init(ASSET_DIR).then(() => {
   scheduleRender();
 }).catch((e) => log('could not start the renderer: ' + (e.stack || e)));
 media.start();
+updater.start();
 setTimeout(() => removeOldPlugin(), 5000);
 
 function shutdown() {

@@ -23,6 +23,16 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - Migration: the installer converts pages that use `dev.nowplaying.deck.*` or `com.clarkyau.nowplaying.display` keys, backs up the page in the plugin's `migration-backup` folder, and removes the old plugin only when no page still uses it. Node (`src/migrate.js`) and PowerShell (`install.ps1`) versions must stay identical; a test compares them.
 - Installed on the PC 2026-10-24 by writing files straight into the plugin folder and the Music page manifest.
 
+## Updates from GitHub (2.1.0)
+- Owner chose an Update button over fully automatic updates (said in chat, 2026-12-24).
+- **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `node tools/make-manifest.js`, `npm run package`, commit, push.
+- Never change a zip that has been pushed: installed copies compare its sha256. Raise the version instead.
+- The download address is built from the version, never read from `latest.json`. The sha256 catches damage, not a hacked GitHub account: keep two-factor sign-in on.
+- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because `install.ps1` stops every process with that ID on its command line.
+- PowerShell started with Node's `detached` does nothing (no console). A short PowerShell runs `Start-Process -WindowStyle Hidden` instead; that survives the software closing.
+- 2.0.1 and older have no Update button: install 2.1.0 once by hand.
+- Not confirmed on the real PC yet: the step where the real Ajazz software is closed and opened again.
+
 ## Now Playing 2.0.1 decisions
 - Owner only wants player apps, not browsers (said in chat, 2026-12-22). `Get-PlayerSession` uses Windows' current session unless it is on the ignore list, then any other player, playing first. With only an ignored app open, play/next/previous do nothing, because a media key would control that app.
 - Firefox-based browsers (Firefox, Zen) register as a 16-digit code, for example Zen = F0DC299D809B9700, so any such code is ignored.

@@ -44,6 +44,11 @@ Example layout for the 5x3 keys:
   [  -  ][Next ][Vol- ][Art  ][Art  ]
   [Info ][Info ][Time ][Bar  ][Bar  ]    (Info x2 = title + artist strip)
 
+UPDATES
+Click any Now Playing key: the settings panel shows the version at the bottom.
+When a newer one is on GitHub, press Update there. The Ajazz software closes and
+opens again by itself; your keys and settings are kept.
+
 TROUBLESHOOTING
 - Log: plugin.log in this folder.
 - Nothing shows? Check the music appears in the Windows volume popup (press a

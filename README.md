@@ -8,7 +8,7 @@ Plugins for the **Ajazz "Stream Dock AJAZZ Global"** software (3.10.x) on the **
 |---|---|---|---|---|
 | **Bambu Monitor** | Bambu Lab printer status, temperatures, filament and controls | `com.clarkyau.bambumonitor` | 2.1.6 | [plugins/bambu-monitor](plugins/bambu-monitor) |
 | **iCUE Battery** | Real battery % of a Corsair headset | `com.clarkyau.icuebattery` | 1.0.1 | [plugins/icue-battery](plugins/icue-battery) |
-| **Media (Now Playing)** | Album art, title, progress and media buttons | `com.clarkyau.nowplaying` | 2.0.1 | [plugins/media](plugins/media) |
+| **Media (Now Playing)** | Album art, title, progress and media buttons | `com.clarkyau.nowplaying` | 2.1.0 | [plugins/media](plugins/media) |
 | **Mouse Info** | Wireless mouse battery, connection and profile | `com.clarkyau.mouseinfo` | 1.3.0 | [plugins/mouse-info](plugins/mouse-info) |
 | **Moza R5 Work Mode** | Moza R5 base Standby / Work from one key | `com.clarkyau.mozabase` | 0.5.0 | [plugins/moza-r5-work-mode](plugins/moza-r5-work-mode) |
 | **System Vitals** | CPU, memory, GPU, disks, network, sensors | `com.clarkyau.sysvitals` | 1.2.0 | [plugins/sensors](plugins/sensors) |
