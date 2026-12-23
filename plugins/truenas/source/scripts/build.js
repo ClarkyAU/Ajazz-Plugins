@@ -32,6 +32,7 @@ copy('assets/manifest.json', 'manifest.json');
 copy('assets/en.json', 'en.json');
 copy('assets/static', 'static');
 copy('pi', 'pi');
+fs.writeFileSync(path.join(DEST, 'plugin', 'update.ps1'), fs.readFileSync(path.join(ROOT, 'src', 'update.ps1'), 'utf8').replace(/\r?\n/g, '\r\n'));
 
 // installer goes next to the plugin folder
 for (const f of fs.readdirSync(path.join(ROOT, 'installer'))) {

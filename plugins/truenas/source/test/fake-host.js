@@ -21,7 +21,8 @@ function hardwareCoords(col, row) {
 }
 
 class FakeHost {
-  constructor({ pluginDir, globalSettings = {}, nodeBin = process.execPath, verbose = false }) {
+  constructor({ pluginDir, globalSettings = {}, nodeBin = process.execPath, verbose = false, env = {} }) {
+    this.env = env;
     this.pluginDir = pluginDir;
     this.globalSettings = globalSettings;
     this.nodeBin = nodeBin;
@@ -53,7 +54,7 @@ class FakeHost {
       });
     });
     const info = { application: { font: 'Segoe UI', language: 'en', platform: 'windows', version: '3.10.200' }, plugin: { uuid: 'com.clarkyau.truenas', version: '1.0.0' }, devices: [{ id: 'DEV1', name: 'AKP153E', size: { columns: 5, rows: 3 }, type: 0 }] };
-    this.proc = spawn(this.nodeBin, [path.join(this.pluginDir, 'plugin', 'index.js'), '-port', String(port), '-pluginUUID', this.pluginUUID, '-registerEvent', 'registerPlugin', '-info', JSON.stringify(info)], { cwd: path.join(this.pluginDir, 'plugin'), stdio: ['ignore', 'pipe', 'pipe'] });
+    this.proc = spawn(this.nodeBin, [path.join(this.pluginDir, 'plugin', 'index.js'), '-port', String(port), '-pluginUUID', this.pluginUUID, '-registerEvent', 'registerPlugin', '-info', JSON.stringify(info)], { cwd: path.join(this.pluginDir, 'plugin'), stdio: ['ignore', 'pipe', 'pipe'], env: { TRUENAS_UPDATE_URL: 'http://127.0.0.1:9/', ...process.env, ...this.env } }); // tests never ask GitHub
     this.stderr = '';
     this.proc.stderr.on('data', (d) => { this.stderr += d; });
     this.proc.stdout.on('data', (d) => { if (this.verbose) process.stdout.write(d); });

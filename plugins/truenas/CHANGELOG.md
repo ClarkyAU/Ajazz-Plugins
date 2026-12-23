@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 1.3.0 - 2026-12-24
+
+- Update button: the settings panel shows when a newer version is on GitHub and installs it with one click.
+- Works the same as in the Media plugin. The plugin checks `latest.json` in this repo 20 seconds after it starts and then once a day. Nothing is downloaded or installed until the button is pressed.
+- A download is checked (sha256, right plugin, right version) before anything changes, and the old version is put back if the installer fails.
+- Installer: swaps the new version in whole, so a failed install leaves the old version working. The log and icon cache are kept.
+- `npm run package` writes the release zips and `latest.json`.
+- Tests: 51, plus 15 update checks in `test/update-test.js`.
+
 ## 1.2.1 - 2026-12-22
 
 - Fixed: an Automatic app key could stop the wrong app if the app list re-sorted between the two presses. "Stop?" now belongs to the app, not the key. Automatic keys keep their app while one is starting or stopping, and sort again about 10 seconds later.

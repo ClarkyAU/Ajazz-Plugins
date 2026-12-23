@@ -1,5 +1,5 @@
 'use strict';
-// One check per bug fixed in 1.2.1. The checks are independent and run at the same time.
+// One check per bug fixed in 1.2.1, and the Update button's messages (1.3.0). The checks are independent and run at the same time.
 //   node scripts/build.js && node test/regression-tests.js
 const path = require('path');
 const assert = require('assert');
@@ -167,6 +167,20 @@ const tests = {
     assert.strictEqual(last(c.data.hist.down['*']), c.data.ifaces.enp3s0.rx);
     assert.ok(c.data.ifaceNames.includes('br0'));
     done();
+  },
+  'the settings panel is told about a newer version when it asks': async () => {
+    const http = require('http');
+    const server = http.createServer((req, res) => res.end(JSON.stringify({ version: '99.0.0', sha256: 'a'.repeat(64), notes: 'Test notes' })));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const host = new FakeHost({ pluginDir: tempPluginCopy(BUILD), nodeBin: NODE, env: { TRUENAS_UPDATE_URL: `http://127.0.0.1:${server.address().port}/` } });
+    await host.start();
+    const key = host.addKey({ action: 'system', col: 0, row: 0 });
+    host.openPI(key);
+    const last = () => (host.piMessages[host.piMessages.length - 1] || {}).update || {};
+    await until(() => last().current === require('../package.json').version && !last().available, 5000, 'the current version');
+    host.send({ event: 'sendToPlugin', action: 'com.clarkyau.truenas.system', context: key, payload: { type: 'checkUpdate' } });
+    await until(() => last().available === '99.0.0' && last().notes === 'Test notes' && last().status === 'idle', 5000, 'the new version');
+    host.stop(); server.close();
   },
   'alert codes become normal characters': async () => {
     assert.strictEqual(plainText('<b>Can&#x27;t</b> reach &quot;tank&quot;&nbsp;&#40;&lt;x&gt; &amp;lt;)'), 'Can\'t reach "tank" (<x> &lt;)');

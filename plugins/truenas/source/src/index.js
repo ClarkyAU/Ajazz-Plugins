@@ -6,6 +6,8 @@ const path = require('path');
 const WebSocket = require('ws');
 const { TrueNAS } = require('./truenas');
 const { AppIcons } = require('./appicons');
+const { Updater } = require('./update');
+const { version: VERSION } = require('../package.json');
 const { realPosition, buildGroups } = require('./layout');
 const R = require('./render');
 const S = require('./svg');
@@ -49,7 +51,7 @@ const pluginUUID = arg('pluginUUID');
 const registerEvent = arg('registerEvent') || 'registerPlugin';
 let hostInfo = {};
 try { hostInfo = JSON.parse(arg('info') || '{}'); } catch (_) {}
-log.info(`Starting. Plugin folder: ${PLUGIN_DIR}. Host: ${hostInfo.application?.version || '?'} Node ${process.version}`);
+log.info(`Starting version ${VERSION}. Plugin folder: ${PLUGIN_DIR}. Host: ${hostInfo.application?.version || '?'} Node ${process.version}`);
 
 // ---------------------------------------------------------------- state
 const keys = new Map(); // context -> { action, device, col, row, settings, solo }
@@ -189,6 +191,10 @@ function onPiMessage(context, action, p) {
   } else if (p.type === 'settings' && keys.has(context)) {
     keys.get(context).settings = p.settings || {};
     scheduleRender(true);
+  } else if (p.type === 'checkUpdate') {
+    updater.check();
+  } else if (p.type === 'installUpdate') {
+    updater.install();
   } else if (p.type === 'reconnect') {
     nas.restart();
   } else if (p.type === 'hello') {
@@ -215,9 +221,18 @@ function sendPiState() {
       ifaces: d.ifaceNames,
       global: { ...globalSettings, apiKey: globalSettings.apiKey ? '••••' : '' },
       hasKey: !!globalSettings.apiKey,
+      update: updater.view(),
     },
   });
 }
+
+// Updates from GitHub (the settings panel shows the state and has the button).
+const updater = new Updater({
+  current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log.info('Update: ' + m),
+  baseUrl: process.env.TRUENAS_UPDATE_URL || undefined, // tests
+});
+updater.on('change', sendPiState);
+updater.start();
 
 nas.on('status', () => sendPiState());
 let piTimer = null;

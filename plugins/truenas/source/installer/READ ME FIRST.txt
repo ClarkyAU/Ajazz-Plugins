@@ -28,6 +28,10 @@ KEYS
 Put several keys of the same kind next to each other and they join into one
 bigger display (for example 3 System keys in a row, or 2 rows for a graph).
 
+UPDATE
+Click any TrueNAS key and look under "Version" in its settings. When a newer
+version is out, the button there installs it.
+
 REMOVE
 Double-click uninstall.bat.
 

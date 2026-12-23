@@ -14,7 +14,7 @@ Plugins for the **Ajazz "Stream Dock AJAZZ Global"** software (3.10.x) on the **
 | **System Vitals** | CPU, memory, GPU, disks, network, sensors | `com.clarkyau.sysvitals` | 1.2.0 | [plugins/sensors](plugins/sensors) |
 | **Smart Home** | Tuya / Smart Life devices on and off | `com.clarkyau.smarthome` | 2.0.0 | [plugins/smart-home](plugins/smart-home) |
 | **Soundpad patch** | Fixes wrong sounds in the store Soundpad plugin | patches `com.hotspot.soundpad` | 1.0.0 | [plugins/soundpad](plugins/soundpad) |
-| **TrueNAS** | Live TrueNAS stats, start/stop apps | `com.clarkyau.truenas` | 1.2.1 | [plugins/truenas](plugins/truenas) |
+| **TrueNAS** | Live TrueNAS stats, start/stop apps | `com.clarkyau.truenas` | 1.3.0 | [plugins/truenas](plugins/truenas) |
 
 ## How the repo is laid out
 
@@ -36,7 +36,7 @@ docs/
 
 ## Installing a plugin
 
-1. Open the plugin's `releases/` folder and download the file without `-source` in its name (for example `com.clarkyau.truenas-1.2.1.zip`).
+1. Open the plugin's `releases/` folder and download the file without `-source` in its name (for example `com.clarkyau.truenas-1.3.0.zip`).
 2. Unzip it fully (don't run it from inside the zip) and double-click `install.bat`. Keep the `.ps1` files next to it.
 3. Restart the Ajazz software from the tray.
 

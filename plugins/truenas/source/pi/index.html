@@ -23,6 +23,8 @@
   .pw input { padding-right: 46px; }
   .pw button { position: absolute; right: 4px; top: 3px; }
   button { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 9px; font: inherit; cursor: pointer; }
+  .ver { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button:disabled { opacity: .6; cursor: default; }
   button:hover { border-color: var(--accent); }
   .check { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px 100px; color: var(--text); }
   .status { display: flex; align-items: center; gap: 8px; background: var(--field); border-radius: 6px; padding: 7px 9px; margin: 4px 0 10px; }
@@ -75,6 +77,11 @@
     <div class="hint" id="hint"></div>
     <div class="hint hidden" id="noconn">Not connected yet: add the <b>Setup</b> key from the TrueNAS group to enter your NAS address and API key.</div>
   </div>
+
+  <!-- Every key: this plugin's version and updates -->
+  <h2>Version</h2>
+  <div class="row"><label>TrueNAS plugin</label><div class="grow ver"><span id="verText"></span><button id="update" disabled>Check for updates</button></div></div>
+  <div class="hint" id="verHint"></div>
 </div>
 
 <script>
@@ -184,6 +191,24 @@
     $('certHint').classList.toggle('hidden', st.statusText !== 'Certificate not trusted');
   }
 
+  // Version row: the plugin does the checking, downloading and installing.
+  function renderUpdate() {
+    var u = (lastState && lastState.update) || {}, b = $('update');
+    var busy = { checking: 'Checking…', downloading: 'Downloading…', installing: 'Installing…' }[u.status];
+    $('verText').textContent = (u.current || '') + (busy || u.available || u.error || !u.checked ? '' : ' (up to date)');
+    b.textContent = busy || (u.available ? 'Update to ' + u.available : 'Check for updates');
+    b.disabled = !!busy || !u.current;
+    $('verHint').textContent = u.status === 'installing' ? 'The Ajazz software closes and opens again by itself.'
+      : u.error ? 'That did not work: ' + u.error + '.'
+      : u.lastFailure ? 'The last update failed, so the old version was kept: ' + u.lastFailure
+      : u.available ? (u.notes ? u.notes + ' ' : '') + 'Updating closes the Ajazz software and opens it again. Your keys and settings are kept.' : '';
+  }
+  $('update').addEventListener('click', function () {
+    var u = (lastState && lastState.update) || {};
+    this.disabled = true;
+    toPlugin({ type: u.available ? 'installUpdate' : 'checkUpdate' });
+  });
+
   // connection inputs (Setup key)
   ['host', 'apiKey', 'username'].forEach(function (id) {
     $(id).addEventListener('input', function (e) {
@@ -228,7 +253,7 @@
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { globals = p.settings || {}; if (!globals.host && !globals.apiKey && globals.allowSelfSigned === undefined) globals.allowSelfSigned = false; if (kind() === 'setup') showGlobals(); }
-      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { lastState = p; showStatus(p); render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { lastState = p; showStatus(p); render(); renderUpdate(); }
     };
   }
   window.connectElgatoStreamDeckSocket = connect;

@@ -1,0 +1,5 @@
+{
+  "version": "1.3.0",
+  "sha256": "abe9261a491a565733c5b06fafa36dc5a111b144a0ca63820d38089c64b60cf4",
+  "notes": "Update button: the settings panel shows when a newer version is on GitHub and installs it with one click."
+}

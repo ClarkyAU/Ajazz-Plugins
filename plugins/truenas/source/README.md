@@ -52,6 +52,8 @@ From the build zip: unzip, double-click **install.bat** (closes the Stream Dock 
 copies the plugin into `%APPDATA%\HotSpot\StreamDock\plugins`, starts it again; your
 keys and settings are kept). **uninstall.bat** removes it.
 
+Later updates: click any TrueNAS key, look under **Version** in its settings and press the button.
+
 ## Troubleshooting
 The plugin writes `plugin.log` in its folder:
 `%APPDATA%\HotSpot\StreamDock\plugins\com.clarkyau.truenas.sdPlugin\plugin.log`
@@ -76,7 +78,7 @@ Press a key showing an error to retry immediately.
 npm install            # build/test tools only (esbuild, ws, pngjs, resvg, selfsigned)
 npm run build          # icons + bundle -> build/TrueNAS-for-Ajazz
 npm test               # runs the plugin against a fake Ajazz host + fake TrueNAS, writes previews
-npm run package        # build + test + dist/*.zip (build zip and source zip)
+npm run package        # build + test + ../releases/*.zip and ../latest.json (pushing it publishes the update)
 ```
 
 `npm test -- --node "C:\path\to\node.exe"` runs the plugin under a specific Node
@@ -90,11 +92,13 @@ src/layout.js      AKP153E key-position fix + joining neighbouring keys
 src/render.js      what each key draws
 src/svg.js         drawing helpers, colours, icons, number formatting
 src/appicons.js    downloads app icons, shrinks them, picks their colour
+src/update.js      checks GitHub for a newer version and installs it (Update button)
+src/update.ps1     Windows side of an update: unpack, install, undo
 pi/index.html      the settings panel
 assets/            manifest, names, PNG icons (made by scripts/make-icons.js)
 installer/         install.bat, uninstall.bat, installer.ps1 (built-in PowerShell only)
 scripts/           build.js, package.js, make-icons.js, zip.js
-test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, fonts.js
+test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, update-test.js, fonts.js
 ```
 
 ### Ajazz software rules this code follows

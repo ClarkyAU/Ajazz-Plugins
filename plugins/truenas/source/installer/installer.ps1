@@ -1,4 +1,8 @@
-param([ValidateSet('install', 'uninstall')][string]$Mode = 'install')
+param(
+  [ValidateSet('install', 'uninstall')][string]$Mode = 'install',
+  [string]$PluginsDir = '',   # use this plugins folder (the Update button and tests)
+  [switch]$NoRestart          # for testing: don't stop/start the software
+)
 # Installs or removes the TrueNAS plugin for the Ajazz Stream Dock software.
 # Uses only built-in Windows PowerShell. Your key layouts and plugin settings are
 # kept by the Stream Dock software itself, so they survive a reinstall.
@@ -20,6 +24,7 @@ Say ''
 
 # ---------------------------------------------------------------- plugins folder
 function Find-PluginsFolder {
+  if ($PluginsDir) { if (Test-Path -LiteralPath $PluginsDir) { return $PluginsDir } else { return $null } }
   $default = Join-Path $env:APPDATA 'HotSpot\StreamDock\plugins'
   if (Test-Path $default) { return $default }
   $found = Get-ChildItem -Path $env:APPDATA -Directory -Recurse -Depth 3 -Filter 'plugins' -ErrorAction SilentlyContinue |
@@ -84,6 +89,7 @@ function Find-StreamDockExe($procs) {
 }
 
 function Stop-StreamDock {
+  if ($NoRestart) { return @{ Exe = $null; WasRunning = $false } }
   $procs = @(Get-StreamDockProcesses)
   $exe = Find-StreamDockExe $procs
   # also stop any copy of this plugin that is still running
@@ -111,6 +117,7 @@ function Stop-StreamDock {
 }
 
 function Start-StreamDock($info) {
+  if ($NoRestart) { return }
   if ($info.Exe -and (Test-Path $info.Exe)) {
     Say 'Starting the Stream Dock software...'
     Start-Process -FilePath $info.Exe -WorkingDirectory (Split-Path $info.Exe) | Out-Null
@@ -135,6 +142,49 @@ function Remove-OldVersions {
   }
 }
 
+function Remove-Folder($path) {
+  for ($i = 0; $i -lt 6; $i++) {
+    try { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction Stop; return $true } catch { Start-Sleep -Seconds 1 }
+  }
+  return $false
+}
+# Renames a folder: all of it moves or, if a file is in use, none of it.
+function Move-Folder($from, $to) {
+  for ($i = 0; $i -lt 6; $i++) {
+    try { [System.IO.Directory]::Move($from, $to); return $true } catch { Start-Sleep -Seconds 1 }
+  }
+  return $false
+}
+# Copies the new version next to the old one and then swaps it in whole, so a
+# failure at any point leaves the old version working.
+function Install-Plugin($src) {
+  $new = "$dest.new"; $previous = "$dest.old"
+  # An earlier install was cut off between the two renames: put the old version back first.
+  if ((Test-Path -LiteralPath $previous) -and -not (Test-Path -LiteralPath $dest)) { $null = Move-Folder $previous $dest }
+  foreach ($d in $new, $previous) {
+    if ((Test-Path -LiteralPath $d) -and -not (Remove-Folder $d)) { throw "Could not remove $d - a file is still in use. Restart your PC and try again." }
+  }
+  try {
+    Copy-Item -LiteralPath $src -Destination $new -Recurse -Force
+    foreach ($item in 'cache', 'plugin.log', 'plugin.log.1') {   # keep the icon cache and the log
+      $p = Join-Path $dest $item
+      if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $new -Recurse -Force }
+    }
+    Get-ChildItem -LiteralPath $new -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+  } catch { $why = $_.Exception.Message; $null = Remove-Folder $new; throw "Could not copy the plugin: $why" }
+  $isUpdate = Test-Path -LiteralPath $dest
+  if ($isUpdate -and -not (Move-Folder $dest $previous)) {
+    $null = Remove-Folder $new
+    throw "A file in $dest is still in use. Restart your PC and try again."
+  }
+  if (-not (Move-Folder $new $dest)) {
+    if ($isUpdate) { $null = Move-Folder $previous $dest }
+    $null = Remove-Folder $new
+    throw 'Could not put the new version in place.'
+  }
+  if ($isUpdate -and -not (Remove-Folder $previous)) { Say "Could not delete $previous yet; the next install does." 'Yellow' }
+}
+
 if ($Mode -eq 'install') {
   $src = Join-Path $Here $PluginId
   if (-not (Test-Path (Join-Path $src 'manifest.json'))) {
@@ -142,18 +192,11 @@ if ($Mode -eq 'install') {
   }
   $info = Stop-StreamDock
   try {
-    New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    # Replace the program files; keep the log and icon cache.
-    foreach ($item in @('plugin', 'pi', 'static', 'manifest.json', 'en.json')) {
-      $p = Join-Path $dest $item
-      if (Test-Path $p) { Remove-Item -Path $p -Recurse -Force }
-    }
-    Copy-Item -Path (Join-Path $src '*') -Destination $dest -Recurse -Force
-    Get-ChildItem -Path $dest -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
+    Install-Plugin $src
   } catch {
-    Say $_.Exception.Message 'Red'
+    $why = $_.Exception.Message
     Start-StreamDock $info
-    Fail 'Install failed. Nothing else was changed.'
+    Fail "Nothing was changed. $why"
   }
   Remove-OldVersions
   Say "Installed to $dest" 'Green'

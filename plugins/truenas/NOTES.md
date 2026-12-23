@@ -31,7 +31,16 @@ Live TrueNAS 25.04+ (Community Edition) stats on the AKP153E. Keys: Setup, Syste
 - v1.2.1: pool.query sizes are raw. Usable space comes from the pool's top dataset (pool.dataset.query, used + available).
 - v1.2.1: self-signed certificates went from on to off by default, for new setups only. A missing setting still means on, because older setups may never have saved it.
 
+## Updates from GitHub (1.3.0)
+- Owner asked for an update checker, the same as in the Media plugin (said in chat, 2026-12-24). `src/update.js`, `src/update.ps1` and the Version row in the panel are Media's with this plugin's names: fix bugs in both.
+- **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json` and `assets/manifest.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `npm run package`, commit, push.
+- Never change a zip that has been pushed: installed copies compare its sha256. Raise the version instead.
+- The sha256 catches damage, not a hacked GitHub account: keep two-factor sign-in on.
+- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because `installer.ps1` stops every process with that ID on its command line.
+- The Version row is on every key's panel, not only the Setup key's: the owner has no Setup key on the deck.
+
 ## Known gaps / needs hardware
+- A real update through the button is not confirmed yet.
 - v1.2.1: starting and stopping apps, and login with a username, are only tested against the fake TrueNAS.
 - With self-signed certificates allowed, a device posing as the NAS could still get the API key (the certificate is not remembered).
 - App icon pictures (PNG inside SVG) not explicitly confirmed on the keys.
