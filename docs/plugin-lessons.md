@@ -41,7 +41,7 @@ Serial
 
 Network
 - LAN UDP: use reuseAddr. Fallback: /24 TCP scan.
-- Secrets only over https (http only to 127.0.0.1 in tests). Self-signed certificate toggle on the Setup key, default on.
+- Secrets only over https (http only to 127.0.0.1 in tests). Self-signed certificate toggle on the Setup key: default off for new setups, with a hint when the certificate is not trusted. A missing saved value still means on, so existing setups keep working.
 - Tuya 3.3 over TCP 6668: frame = `000055aa | seq | cmd | len | payload | crc32 | 0000aa55`, AES-128-ECB with PKCS7. Status = cmd 10. 22-character ids use cmd 13 with dps `{"1":null}`. Poll about every 3 s. Never log the key.
 
 Acting on a device state safely
