@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
-  "sha256": "abe9261a491a565733c5b06fafa36dc5a111b144a0ca63820d38089c64b60cf4",
-  "notes": "Update button: the settings panel shows when a newer version is on GitHub and installs it with one click."
+  "version": "1.4.0",
+  "sha256": "68a76aa7c47de8a4165944089829894263714175e2a1f6efe850bfd60bfdb1f6",
+  "notes": "Lighter: sends 80% less picture data to the deck software and asks the NAS far less often. Looks the same."
 }

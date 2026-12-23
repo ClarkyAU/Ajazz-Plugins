@@ -1,5 +1,5 @@
 'use strict';
-// One check per bug fixed in 1.2.1, and the Update button's messages (1.3.0). The checks are independent and run at the same time.
+// One check per bug fixed in 1.2.1, the Update button's messages (1.3.0) and the savings of 1.4.0. The checks are independent and run at the same time.
 //   node scripts/build.js && node test/regression-tests.js
 const path = require('path');
 const assert = require('assert');
@@ -18,9 +18,9 @@ async function until(fn, ms, what) {
   throw new Error('Timed out waiting for ' + what);
 }
 const startNas = (faults = {}) => { const p = port; port += 2; return fakeNas.start({ port: p, iconPort: p + 1, interval: 200, faults }).then((n) => Object.assign(n, { port: p })); };
-async function client(faults, cfg = {}) {
+async function client(faults, cfg = {}, log = quiet) {
   const nas = await startNas(faults);
-  const c = new TrueNAS(quiet);
+  const c = new TrueNAS(log);
   c.seen = [];
   c.on('status', () => c.seen.push(c.statusText));
   c.configure({ host: `127.0.0.1:${nas.port}`, apiKey: fakeNas.API_KEY, ...cfg });
@@ -181,6 +181,69 @@ const tests = {
     host.send({ event: 'sendToPlugin', action: 'com.clarkyau.truenas.system', context: key, payload: { type: 'checkUpdate' } });
     await until(() => last().available === '99.0.0' && last().notes === 'Test notes' && last().status === 'idle', 5000, 'the new version');
     host.stop(); server.close();
+  },
+  'pools, alerts and apps are only asked for while a key shows them, and at once when one appears': async () => {
+    const nas = await startNas();
+    const host = new FakeHost({ pluginDir: tempPluginCopy(BUILD), nodeBin: NODE, globalSettings: { host: `127.0.0.1:${nas.port}`, apiKey: fakeNas.API_KEY, allowSelfSigned: true } });
+    await host.start();
+    host.addKey({ action: 'system', col: 0, row: 0 });
+    await until(() => nas.calls.includes('system.info'), 8000, 'the connection');
+    await wait(6000);
+    const count = (m) => nas.calls.filter((c) => c === m).length;
+    assert.deepStrictEqual(['pool.query', 'alert.list', 'app.query'].map(count), [0, 0, 0]);
+    const key = host.addKey({ action: 'storage', col: 0, row: 1 });
+    await until(() => /tank/i.test(host.images.get(key) || ''), 2000, 'the pool on the new key');
+    assert.deepStrictEqual(['pool.query', 'alert.list', 'app.query'].map(count), [1, 0, 0]);
+    assert.deepStrictEqual(host.problems, []);
+    host.stop(); nas.close();
+  },
+  'a key is only sent again when its own part changed': async () => {
+    const nas = await startNas();
+    const host = new FakeHost({ pluginDir: tempPluginCopy(BUILD), nodeBin: NODE, globalSettings: { host: `127.0.0.1:${nas.port}`, apiKey: fakeNas.API_KEY, allowSelfSigned: true } });
+    await host.start();
+    const [cpu, up] = ['cpu', 'uptime'].map((show, i) => host.addKey({ action: 'system', col: i, row: 0, settings: { show } }));
+    await until(() => /CPU/.test(host.images.get(cpu) || '') && !/Loading/.test(host.images.get(up) || 'Loading') && nas.calls.includes('system.info'), 8000, 'both keys');
+    await wait(1500);
+    const from = host.events.length;
+    await wait(5000);
+    const sent = (k) => host.events.slice(from).filter((e) => e.event === 'setImage' && e.context === k).length;
+    assert.ok(sent(cpu) >= 3, 'CPU was sent ' + sent(cpu)); assert.ok(sent(up) <= 1, 'Uptime was sent ' + sent(up));
+    assert.doesNotMatch(host.images.get(up), />CPU</);
+    host.stop(); nas.close();
+  },
+  'a NAS that is off is logged and shown once, not on every retry, and comes back by itself': async () => {
+    const lines = []; const add = (...a) => lines.push(a.join(' '));
+    const { nas, c } = await client({}, {}, { info: add, warn: add, error: add });
+    await until(() => c.status === 'connected', 5000, 'connected');
+    nas.close(); await until(() => c.status === 'error', 5000, 'error');
+    await until(() => c.statusText === 'Connection refused', 8000, 'the reason');
+    const n = lines.length, seen = c.seen.length;
+    await wait(9000); // at least one more retry
+    assert.deepStrictEqual([lines.slice(n), c.seen.slice(seen)], [[], []]);
+    const again = await fakeNas.start({ port: nas.port, iconPort: nas.port + 1, interval: 200 });
+    await until(() => c.status === 'connected', 32000, 'connecting again');
+    c.stop(); again.close();
+  },
+  'a request that keeps failing is logged once': async () => {
+    const lines = []; const add = (...a) => lines.push(a.join(' '));
+    const c = new TrueNAS({ info: add, warn: add, error: add });
+    for (let i = 0; i < 5; i++) c.warn('Apps', 'Not authorized');
+    c.warn('Apps', 'Other'); c.ok('Apps'); c.warn('Apps', 'Other');
+    assert.deepStrictEqual(lines, ['Apps: Not authorized', 'Apps: Other', 'Apps: Other']);
+  },
+  'a quiet but healthy NAS is not mistaken for a dead one': async () => {
+    const { nas, c, done } = await client({ noLive: true });
+    c.wants = () => false; // no key needs polling
+    await until(() => c.status === 'connected', 5000, 'connected');
+    await wait(38000);
+    assert.ok(!c.seen.includes('TrueNAS stopped answering'), c.seen.join());
+    assert.strictEqual(nas.calls.filter((m) => /^auth/.test(m)).length, 1);
+    done();
+  },
+  'the installer only closes the Stream Dock software and its plugins': async () => {
+    const script = path.join(__dirname, 'installer-select.ps1');
+    const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8' });
+    assert.strictEqual(out.trim(), 'app: 1,2,3 | plugin: 11,12');
   },
   'alert codes become normal characters': async () => {
     assert.strictEqual(plainText('<b>Can&#x27;t</b> reach &quot;tank&quot;&nbsp;&#40;&lt;x&gt; &amp;lt;)'), 'Can\'t reach "tank" (<x> &lt;)');

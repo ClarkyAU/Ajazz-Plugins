@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows live stats from a TrueNAS server on your keys: CPU, memory, temperature, network speed, storage pools, alerts and apps. It can also start and stop TrueNAS apps.
 
 - **Plugin ID:** `com.clarkyau.truenas`
-- **Version:** 1.3.0 (24 Dec 2026)
+- **Version:** 1.4.0 (24 Dec 2026)
 - **Needs:** TrueNAS 25.04 or newer (Community Edition, formerly SCALE), Windows 10 or newer, and the Ajazz software. Nothing else to install: it runs on the Node 20 inside the Ajazz software.
 - **Connection:** TrueNAS's own API over a secure connection (`wss://<address>/api/current`) with an API key. The key is never sent unencrypted and never written to the log.
 
@@ -68,7 +68,7 @@ Needs your hardware or NAS:
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.truenas-1.3.0.zip` and unzip the whole thing (right-click > Extract All).
+1. Download `releases/com.clarkyau.truenas-1.4.0.zip` and unzip the whole thing (right-click > Extract All).
 2. Double-click `install.bat` inside the unzipped folder. It closes the Ajazz software, copies the plugin in and starts the software again. Your keys and settings are kept, and an older copy named `com.homelab.truenas` is removed.
 3. In the Ajazz software, open the **TrueNAS** group and drag the **Setup** key onto your deck.
 4. Click the Setup key and enter your TrueNAS address and an API key. If it says "Certificate not trusted", tick "Allow self-signed certificate". To make one: TrueNAS web page > your user icon (top right) > My API Keys > Add. TrueNAS only shows the key once, so copy it straight away.

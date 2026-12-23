@@ -98,7 +98,7 @@ pi/index.html      the settings panel
 assets/            manifest, names, PNG icons (made by scripts/make-icons.js)
 installer/         install.bat, uninstall.bat, installer.ps1 (built-in PowerShell only)
 scripts/           build.js, package.js, make-icons.js, zip.js
-test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, update-test.js, fonts.js
+test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, installer-select.ps1, update-test.js, fonts.js
 ```
 
 ### Ajazz software rules this code follows

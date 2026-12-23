@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 1.4.0 - 2026-12-24
+
+- Lighter: sends 80% less picture data to the deck software and asks the NAS far less often. Looks the same.
+- Joined keys: each key is sent only its own part of the shared picture, and only when that part changed.
+- Pools, alerts and apps are only fetched while a key shows them, and at once when such a key appears. Pools and alerts refresh every 30 seconds (were 15 and 10), apps still every 5, live stats still every 2.
+- When the NAS is off, the keys show the reason once and the log gets one line, instead of both changing on every retry. The same for a request that keeps failing.
+- The link to the NAS is no longer compressed (not worth the work on a home network).
+- Installer: closes only the Ajazz software and what runs from its folders. Before, it also closed any program in a folder with "Stream Dock" in its name.
+- Settings panel: a half-typed address or API key is no longer tried after a short pause. It is saved on leaving the field, on Enter, on closing the panel, or after 5 seconds without typing.
+- Unused code removed, and the plugin file is less than half the size.
+- Tests: 57, plus 15 update checks.
+
 ## 1.3.0 - 2026-12-24
 
 - Update button: the settings panel shows when a newer version is on GitHub and installs it with one click.

@@ -126,13 +126,16 @@
     toPlugin({ type: 'settings', settings: settings });
   }
   function saveGlobals() {
+    clearTimeout(timer);
+    edits = {};
     send({ event: 'setGlobalSettings', context: uuid, payload: globals });
     toPlugin({ type: 'global', settings: globals });
   }
-  var timer = null;
-  function saveGlobalsSoon() { clearTimeout(timer); timer = setTimeout(flushGlobals, 600); }
-  // Save waiting edits right away, e.g. because the panel is closing.
-  function flushGlobals() { if (timer === null) return; clearTimeout(timer); timer = null; saveGlobals(); }
+  // Typed text is saved when it is finished (leaving the field, Enter, or closing the panel), so
+  // the plugin does not try half-typed addresses and keys. Pasted text is saved at once.
+  // After 5 seconds without typing it is saved anyway, so it cannot get lost.
+  var edits = {}, timer = null;
+  function flushGlobals() { if (Object.keys(edits).length) saveGlobals(); }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fill(sel, items, value, firstLabel) {
@@ -212,9 +215,10 @@
   // connection inputs (Setup key)
   ['host', 'apiKey', 'username'].forEach(function (id) {
     $(id).addEventListener('input', function (e) {
-      globals[id] = this.value.trim();
-      saveGlobalsSoon();
+      globals[id] = edits[id] = this.value.trim();
+      clearTimeout(timer);
       if (e.inputType === 'insertFromPaste') flushGlobals();
+      else timer = setTimeout(flushGlobals, 5000);
     });
     $(id).addEventListener('change', flushGlobals);
   });
@@ -252,7 +256,7 @@
       var msg; try { msg = JSON.parse(e.data); } catch (_) { return; }
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
-      else if (msg.event === 'didReceiveGlobalSettings') { globals = p.settings || {}; if (!globals.host && !globals.apiKey && globals.allowSelfSigned === undefined) globals.allowSelfSigned = false; if (kind() === 'setup') showGlobals(); }
+      else if (msg.event === 'didReceiveGlobalSettings') { globals = Object.assign({}, p.settings, edits); if (!globals.host && !globals.apiKey && globals.allowSelfSigned === undefined) globals.allowSelfSigned = false; if (kind() === 'setup') showGlobals(); }
       else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { lastState = p; showStatus(p); render(); renderUpdate(); }
     };
   }

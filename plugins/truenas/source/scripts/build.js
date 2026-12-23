@@ -20,7 +20,7 @@ esbuild.buildSync({
   platform: 'node',
   target: 'node20',
   format: 'cjs',
-  minify: false,
+  minify: true,
   legalComments: 'none',
   // optional native speed-ups of the ws library; it works without them
   external: ['bufferutil', 'utf-8-validate'],

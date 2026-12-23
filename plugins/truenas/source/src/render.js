@@ -17,6 +17,15 @@ const PITCH = K + GAP;
 const BIG = 52;   // main number
 const SUB = 20;   // small line under a number
 
+// Joined keys are drawn as one picture, but each key is only sent the parts it shows.
+// That keeps the pictures small, and a key whose own part did not change is not sent again.
+let VIEW = null; // the key being drawn (group coordinates), null = everything
+function sees(x, y, w, h) { return !VIEW || (x < VIEW.x + K && x + w > VIEW.x && y < VIEW.y + K && y + h > VIEW.y); }
+function forKey(k, draw) { VIEW = { x: k.dx * PITCH, y: k.dy * PITCH }; try { return draw(); } finally { VIEW = null; } }
+// A small message inside one key of a group (drawn from 0,0, so not limited to the view).
+function note(msg) { const v = VIEW; VIEW = null; try { return statusKeys(1, 1, 'waiting', msg); } finally { VIEW = v; } }
+function clip() { return VIEW && [VIEW.x - 4, VIEW.x + K + 4]; }
+
 function groupSize(w, h) { return { W: w * K + (w - 1) * GAP, H: h * K + (h - 1) * GAP }; }
 
 function cells(w, h) {
@@ -66,6 +75,7 @@ function statusKeys(w, h, status, statusText) {
   const col = colors[status] || C.brand;
   let out = '';
   for (const c of cells(w, h)) {
+    if (!sees(c.x, c.y, K, K)) continue;
     if (c.dx === 0 && c.dy === 0) {
       out += icon(icons[status] || 'server', c.x + 48, c.y + 10, 48, col, 2.2);
       const ls = wrap(statusText || '', 21, 134, 3, true);
@@ -187,19 +197,20 @@ function renderSystem(grp, d) {
   });
   let out = '';
   for (const c of cells) {
-    if (c.role === 'graph') continue;
+    if (c.role === 'graph' || !sees(c.x, c.y, K, K)) continue;
     out += sysCell(c.role === 'compact' ? 'cpu' : c.role, c.x, c.y, d, c.settings || {}, c.role === 'compact');
   }
   for (const r of graphRegions(cells)) {
+    if (!sees(r.x, r.y, r.W, r.H)) continue;
     const memPct = d.mem ? (d.mem.used / d.mem.total) * 100 : null;
     let top;
     if (r.w >= 2) {
-      out += legendItem(r.x, r.y, 'CPU', C.cpu, pctText(d.cpu), true);
-      out += legendItem(r.x + PITCH, r.y, 'RAM', C.ram, pctText(memPct), true);
+      if (sees(r.x, r.y, K, 48)) out += legendItem(r.x, r.y, 'CPU', C.cpu, pctText(d.cpu), true);
+      if (sees(r.x + PITCH, r.y, K, 48)) out += legendItem(r.x + PITCH, r.y, 'RAM', C.ram, pctText(memPct), true);
       top = r.y + 48;
     } else {
-      out += legendItem(r.x, r.y, 'CPU', C.cpu, pctText(d.cpu), true);
-      out += legendItem(r.x, r.y + 30, 'RAM', C.ram, pctText(memPct), true);
+      if (sees(r.x, r.y, K, 76)) out += legendItem(r.x, r.y, 'CPU', C.cpu, pctText(d.cpu), true);
+      if (sees(r.x, r.y, K, 76)) out += legendItem(r.x, r.y + 30, 'RAM', C.ram, pctText(memPct), true);
       top = r.y + 76;
     }
     const bottom = r.y + r.H - 10;
@@ -219,7 +230,7 @@ function legendItem(x, y, label, col, val, isPct) {
 function graphArea(x, y, w, h, series, max) {
   let out = rect(x, y + h, w, 2, C.line);
   out += rect(x, y + h / 2, w, 1, C.track);
-  for (const [vals, col, fo] of series) out += spark(x, y, w, h, vals, col, { max, fillOpacity: fo, sw: 3.5 });
+  for (const [vals, col, fo] of series) out += spark(x, y, w, h, vals, col, { max, fillOpacity: fo, sw: 3.5, clip: clip() });
   return out;
 }
 
@@ -271,8 +282,8 @@ function portCell(x, y, s, d) {
 
 function netGraph(x, y, w, h, s) {
   const peak = Math.max(1, ...s.down, ...s.up);
-  return spark(x, y, w, h, padHist(s.down), C.down, { max: peak * 1.1, sw: 3.5, fillOpacity: 0.25 }) +
-    spark(x, y, w, h, padHist(s.up), C.up, { max: peak * 1.1, sw: 3, fillOpacity: 0.08 });
+  return spark(x, y, w, h, padHist(s.down), C.down, { max: peak * 1.1, sw: 3.5, fillOpacity: 0.25, clip: clip() }) +
+    spark(x, y, w, h, padHist(s.up), C.up, { max: peak * 1.1, sw: 3, fillOpacity: 0.08, clip: clip() });
 }
 
 function netCompact(x, y, s, bits) {
@@ -292,6 +303,7 @@ function renderNetwork(grp, d) {
   });
   let out = '';
   for (const c of cells) {
+    if (!sees(c.x, c.y, K, K)) continue;
     const st = c.settings || {};
     const s = netSeries(d, st.iface);
     const bits = st.netUnits !== 'bytes';
@@ -301,6 +313,7 @@ function renderNetwork(grp, d) {
     else if (c.role === 'port') out += portCell(c.x, c.y, s, d);
   }
   for (const r of graphRegions(cells)) {
+    if (!sees(r.x, r.y, r.W, r.H)) continue;
     const s = netSeries(d, (r.cell.settings || {}).iface);
     out += rect(r.x + 8, r.y + r.H - 12, r.W - 16, 2, C.line);
     out += netGraph(r.x + 8, r.y + 14, r.W - 16, r.H - 28, s);
@@ -388,11 +401,12 @@ function renderStorage(grp, d) {
   for (const c of cells) {
     const want = c.settings && c.settings.pool;
     let p = want ? find(want) : null;
-    if (want && !p) { out += statusKeys(1, 1, 'waiting', `Pool ${want} not found`).replace(/^/, `<g transform="translate(${c.x} ${c.y})">`) + '</g>'; continue; }
+    if (want && !p) { if (sees(c.x, c.y, K, K)) out += note(`Pool ${want} not found`).replace(/^/, `<g transform="translate(${c.x} ${c.y})">`) + '</g>'; continue; }
     if (!p && c.role === 'usage') p = (anySet ? rowPool.get(c.dy) || (groupPool && find(groupPool.pool)) : pools[autoIdx++]) || null;
     if (!p) p = rowPool.get(c.dy) || (groupPool && find(groupPool.pool)) || pools[0];
     if (p) rowPool.set(c.dy, rowPool.get(c.dy) || p);
-    if (!pools.length) { out += c === cells[0] ? statusKeys(1, 1, 'waiting', 'No pools') : ''; continue; }
+    if (!sees(c.x, c.y, K, K)) continue;
+    if (!pools.length) { out += c === cells[0] ? note('No pools') : ''; continue; }
     if (c.role === 'usage') out += poolCompact(p, c.x, c.y);
     else if (c.role === 'free') out += poolDetail(p, c.x, c.y);
     else if (c.role === 'health') out += poolHealth(p, c.x, c.y);
@@ -441,8 +455,9 @@ function renderAlerts(grp, d) {
   let out = '';
   let i = 0;
   for (const c of cells) {
-    if (c.role === 'count') { out += alertSummary(alerts, c.x, c.y); continue; }
+    if (c.role === 'count') { if (sees(c.x, c.y, K, K)) out += alertSummary(alerts, c.x, c.y); continue; }
     const idx = i++;
+    if (!sees(c.x, c.y, K, K)) continue;
     const isLast = c === alertCells[alertCells.length - 1];
     if (idx < alerts.length) {
       const more = isLast ? alerts.length - idx - 1 : 0;
@@ -517,5 +532,5 @@ function appCell(app, x, y, iconData, transient) {
 }
 
 module.exports = {
-  K, GAP, PITCH, SHOW, cells, statusKeys, renderSystem, renderNetwork, renderStorage, renderAlerts, appCell, setupCell, wrap,
+  forKey,  K, GAP, PITCH, SHOW, cells, statusKeys, renderSystem, renderNetwork, renderStorage, renderAlerts, appCell, setupCell, wrap,
 };

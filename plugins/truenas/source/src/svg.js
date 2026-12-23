@@ -7,7 +7,6 @@ const FONT = "Segoe UI, Inter, Arial, sans-serif";
 
 const C = {
   bg: 'rgb(14,16,20)',
-  panel: 'rgb(24,27,33)',
   track: 'rgb(38,42,50)',
   line: 'rgb(48,53,62)',
   text: 'rgb(236,239,244)',
@@ -144,35 +143,6 @@ function circle(cx, cy, rad, fill, { opacity, stroke, sw } = {}) {
   return `<circle cx="${r(cx)}" cy="${r(cy)}" r="${r(rad)}" fill="${fill}"${op}${st}/>`;
 }
 
-function line(x1, y1, x2, y2, stroke, sw = 2, opacity) {
-  const op = opacity != null ? ` stroke-opacity="${opacity}"` : '';
-  return `<line x1="${r(x1)}" y1="${r(y1)}" x2="${r(x2)}" y2="${r(y2)}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${op}/>`;
-}
-
-// Arc path from angle a0 to a1 (degrees, 0 = top, clockwise).
-function arcPath(cx, cy, rad, a0, a1) {
-  const p = (a) => {
-    const t = (a - 90) * Math.PI / 180;
-    return [cx + rad * Math.cos(t), cy + rad * Math.sin(t)];
-  };
-  if (a1 - a0 >= 359.9) a1 = a0 + 359.9;
-  const [x0, y0] = p(a0);
-  const [x1, y1] = p(a1);
-  const large = a1 - a0 > 180 ? 1 : 0;
-  return `M${r(x0)} ${r(y0)} A${r(rad)} ${r(rad)} 0 ${large} 1 ${r(x1)} ${r(y1)}`;
-}
-
-// Gauge ring: 270° sweep starting bottom-left.
-function ring(cx, cy, rad, frac, color, { sw = 10, track = C.track } = {}) {
-  frac = Math.max(0, Math.min(1, Number(frac) || 0));
-  const start = -135, sweep = 270;
-  let out = `<path d="${arcPath(cx, cy, rad, start, start + sweep)}" fill="none" stroke="${track}" stroke-width="${sw}" stroke-linecap="round"/>`;
-  if (frac > 0.005) {
-    out += `<path d="${arcPath(cx, cy, rad, start, start + sweep * frac)}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>`;
-  }
-  return out;
-}
-
 // Horizontal bar.
 function bar(x, y, w, h, frac, color, { track = C.track } = {}) {
   frac = Math.max(0, Math.min(1, Number(frac) || 0));
@@ -183,18 +153,23 @@ function bar(x, y, w, h, frac, color, { track = C.track } = {}) {
 }
 
 // Sparkline with soft fill. values: array of numbers; max: scale top.
-function spark(x, y, w, h, values, color, { max, fillOpacity = 0.18, sw = 3, min = 0 } = {}) {
+function spark(x, y, w, h, values, color, { max, fillOpacity = 0.18, sw = 3, min = 0, clip } = {}) {
   if (!values || values.length < 2) return '';
   const top = max != null ? max : Math.max(...values, 1e-9);
   const span = Math.max(1e-9, top - min);
   const n = values.length;
-  const pts = values.map((v, i) => {
-    const px = x + (w * i) / (n - 1);
+  let i0 = 0, i1 = n - 1;
+  if (clip) { // only the points around the visible part
+    i0 = Math.max(0, Math.floor(((clip[0] - x) * (n - 1)) / w)); i1 = Math.min(n - 1, Math.ceil(((clip[1] - x) * (n - 1)) / w));
+  }
+  const at = (i) => x + (w * i) / (n - 1);
+  const pts = values.slice(i0, i1 + 1).map((v, j) => {
+    const px = at(i0 + j);
     const fv = Math.max(0, Math.min(1, ((Number(v) || 0) - min) / span));
     const py = y + h - fv * h;
     return `${r(px)},${r(py)}`;
   });
-  const area = `${r(x)},${r(y + h)} ${pts.join(' ')} ${r(x + w)},${r(y + h)}`;
+  const area = `${r(at(i0))},${r(y + h)} ${pts.join(' ')} ${r(at(i1))},${r(y + h)}`;
   return `<polygon points="${area}" fill="${color}" fill-opacity="${fillOpacity}"/>` +
     `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
 }
@@ -215,14 +190,10 @@ const ICONS = {
   check: '<circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/>',
   warn: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.2h.01"/>',
   box: '<path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/>',
-  play: '<path d="M7 4.5v15l12-7.5z"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-  power: '<path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><path d="M12 2v10"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v5"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
-  link: '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
 };
 
 function icon(name, x, y, size, color, sw = 2) {
@@ -316,7 +287,7 @@ function usageColor(frac, base) {
 }
 
 module.exports = {
-  C, FONT, LABEL, esc, text, valueUnit, rich, richWidth, pctGlyph, textWidth, fit, fitSize, rect, circle, line, ring, bar, spark,
-  icon, header, wrapSvg, toDataUrl, arcPath,
+  C, FONT, LABEL, esc, text, valueUnit, rich, richWidth, pctGlyph, textWidth, fit, fitSize, rect, circle, bar, spark,
+  icon, header, wrapSvg, toDataUrl,
   fmtBytes, fmtRate, fmtUptime, fmtTemp, tempColor, usageColor,
 };

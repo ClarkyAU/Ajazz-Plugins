@@ -36,8 +36,15 @@ Live TrueNAS 25.04+ (Community Edition) stats on the AKP153E. Keys: Setup, Syste
 - **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json` and `assets/manifest.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `npm run package`, commit, push.
 - Never change a zip that has been pushed: installed copies compare its sha256. Raise the version instead.
 - The sha256 catches damage, not a hacked GitHub account: keep two-factor sign-in on.
-- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because `installer.ps1` stops every process with that ID on its command line.
+- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because installers up to 1.3.0 stop every process with that ID on their command line.
 - The Version row is on every key's panel, not only the Setup key's: the owner has no Setup key on the deck.
+
+## Running lean (1.4.0)
+- Owner wants it as lean as possible (2026-12-24). Measured with the owner's 14-key page on a fake NAS: picture data 1,701 -> 339 KB a minute, pictures 360 -> 297 a minute, NAS requests 28 -> 6 a minute (0 with no TrueNAS page showing). The plugin's own CPU was already about 0.2% of a core; the change there is too small to measure reliably. Memory (~46 MB) is nearly all Node itself.
+- `render.js`: groups are still drawn in group coordinates, but `forKey()` limits a drawing to one key. Anything new in a group must check `sees(x, y, w, h)`, with a box at least as big as what it draws. Checked by comparing 467 random keys pixel by pixel with 1.3.0.
+- `nas.wants(kind)` says if a key shows storage, alerts or app; `nas.need(kind)` fetches at once when a key appears.
+- With few polls the link can be quiet while healthy, so `checkAlive` sends `core.ping` after 10 s of silence. Only 30 s without any answer counts as dead.
+- Not done, on purpose: live stats every 4 s (feels slower), disconnecting while no key shows (graphs would start empty).
 
 ## Known gaps / needs hardware
 - A real update through the button is not confirmed yet.

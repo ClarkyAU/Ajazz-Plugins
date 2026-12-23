@@ -66,6 +66,7 @@ let gotGlobal = false;
 let piContext = null, piAction = null;
 
 const nas = new TrueNAS(log);
+nas.wants = (action) => [...keys.values()].some((k) => k.action === action);
 const icons = new AppIcons(path.join(PLUGIN_DIR, 'cache'), log, () => scheduleRender());
 
 // ---------------------------------------------------------------- host connection
@@ -107,6 +108,7 @@ function handle(msg) {
       lastImage.delete(context);
       send({ event: 'setTitle', context, payload: { title: '', target: 0 } });
       log.info(`Key added: ${actionName(msg.action)} at column ${pos.col + 1}, row ${pos.row + 1} (reported ${JSON.stringify(payload.coordinates)})`);
+      nas.need(actionName(msg.action));
       scheduleRender(true);
       break;
     }
@@ -408,22 +410,25 @@ function renderGroup(action, grp) {
   }
   if (action === 'app') return renderApps(grp, d);
   grp.cells = grp.keys.map((k) => ({ ...k, settings: keys.get(k.context)?.settings || {} }));
-  let content;
-  if (nas.status !== 'connected') {
-    const [st, msg] = notConnectedText();
-    content = R.statusKeys(grp.w, grp.h, st, msg);
-  } else if (!ready(action, d)) {
-    content = R.statusKeys(grp.w, grp.h, 'waiting', 'Loading…');
-  } else {
-    switch (action) {
-      case 'system': content = R.renderSystem(grp, d); break;
-      case 'network': content = R.renderNetwork(grp, d); break;
-      case 'storage': content = R.renderStorage(grp, d); break;
-      case 'alerts': content = R.renderAlerts(grp, d); break;
-      default: content = R.statusKeys(grp.w, grp.h, 'error', 'Unknown key');
+  const make = () => {
+    let content;
+    if (nas.status !== 'connected') {
+      const [st, msg] = notConnectedText();
+      content = R.statusKeys(grp.w, grp.h, st, msg);
+    } else if (!ready(action, d)) {
+      content = R.statusKeys(grp.w, grp.h, 'waiting', 'Loading…');
+    } else {
+      switch (action) {
+        case 'system': content = R.renderSystem(grp, d); break;
+        case 'network': content = R.renderNetwork(grp, d); break;
+        case 'storage': content = R.renderStorage(grp, d); break;
+        case 'alerts': content = R.renderAlerts(grp, d); break;
+        default: content = R.statusKeys(grp.w, grp.h, 'error', 'Unknown key');
+      }
     }
-  }
-  for (const k of grp.keys) setKey(k.context, S.wrapSvg(content, 144, 144, k.dx * R.PITCH, k.dy * R.PITCH));
+    return content;
+  };
+  for (const k of grp.keys) setKey(k.context, S.wrapSvg(R.forKey(k, make), 144, 144, k.dx * R.PITCH, k.dy * R.PITCH));
 }
 
 function renderApps(grp, d) {

@@ -39,19 +39,25 @@ function Find-PluginsFolder {
 }
 
 # ---------------------------------------------------------------- the software
-function Get-StreamDockProcesses {
-  Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $n = $_.ProcessName
-    $p = $null
-    try { $p = $_.Path } catch { }
-    ($n -notmatch '^(powershell|pwsh|cmd|conhost|explorer)$') -and (
-      ($n -match 'Stream ?Dock') -or ($p -and ($p -match '\\[^\\]*Stream ?Dock[^\\]*\\')))
+# The software itself, and everything running from its program or data folder
+# (its other plugins). Nothing else on the PC is closed.
+function Select-AppProcess($all, $dataDir) {
+  $main = @($all | Where-Object { $_.Path -and $_.ProcessName -match '^Stream ?Dock( |$)' })
+  $roots = @($main | ForEach-Object { Split-Path -Parent $_.Path }) + $dataDir | Select-Object -Unique
+  $all | Where-Object { $p = $_.Path; $p -and @($roots | Where-Object { $p.StartsWith("$_\", 'OrdinalIgnoreCase') }).Count }
+}
+# Node and PowerShell running a file of this plugin (either name).
+function Select-PluginProcess($all, $dirs) {
+  foreach ($p in $all) {
+    if ($p.ProcessId -eq $PID -or $p.Name -notmatch '^(node\w*|powershell|pwsh)\.exe$') { continue }
+    $line = ([string]$p.CommandLine).Replace('/', '\')
+    if (@($dirs | Where-Object { $line.IndexOf("$_\", [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count) { $p }
   }
 }
 
 function Find-StreamDockExe($procs) {
   # 1. the running app
-  $main = $procs | Where-Object { $_.ProcessName -match 'Stream ?Dock' } | Select-Object -First 1
+  $main = $procs | Where-Object { $_.ProcessName -match '^Stream ?Dock( |$)' } | Select-Object -First 1
   if ($main) { try { if ($main.Path) { return $main.Path } } catch { } }
   # 2. remembered from an earlier install
   if (Test-Path $MemoryFile) {
@@ -90,20 +96,22 @@ function Find-StreamDockExe($procs) {
 
 function Stop-StreamDock {
   if ($NoRestart) { return @{ Exe = $null; WasRunning = $false } }
-  $procs = @(Get-StreamDockProcesses)
+  $dataDir = Split-Path -Parent $plugins
+  if ((Split-Path -Leaf $dataDir) -notmatch 'Stream ?Dock') { $dataDir = $plugins }   # an unusual place: stay inside it
+  $procs = @(Select-AppProcess @(Get-Process -ErrorAction SilentlyContinue) $dataDir)
   $exe = Find-StreamDockExe $procs
   # also stop any copy of this plugin that is still running
-  $ids = @($PluginId) + $OldPluginIds
-  $plugin = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $cl = $_.CommandLine; $cl -and ($ids | Where-Object { $cl -match [regex]::Escape($_) }) })
+  $dirs = @(@($PluginId) + $OldPluginIds | ForEach-Object { Join-Path $plugins $_ })
+  $plugin = @(Select-PluginProcess @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue) $dirs)
   if ($procs.Count -gt 0) {
     Say 'Closing the Stream Dock software...'
     foreach ($p in $procs) { try { $p.CloseMainWindow() | Out-Null } catch { } }
     Start-Sleep -Milliseconds 1500
-    Get-StreamDockProcesses | ForEach-Object { try { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } catch { } }
+    foreach ($p in $procs) { try { if (-not $p.HasExited) { $p.Kill() } } catch { } }
   }
   foreach ($p in $plugin) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } catch { } }
   for ($i = 0; $i -lt 20; $i++) {
-    if (@(Get-StreamDockProcesses).Count -eq 0) { break }
+    if (@($procs | Where-Object { try { -not $_.HasExited } catch { $false } }).Count -eq 0) { break }
     Start-Sleep -Milliseconds 500
   }
   Start-Sleep -Milliseconds 500

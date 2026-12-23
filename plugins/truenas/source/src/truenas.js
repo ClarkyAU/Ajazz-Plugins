@@ -6,7 +6,8 @@ const WebSocket = require('ws');
 const { EventEmitter } = require('events');
 
 const HISTORY = 60; // samples kept for graphs (~2 min at 2 s)
-const SILENT_MS = 30000; // no message at all for this long: the connection is dead (polls run every 5 s)
+const QUIET_MS = 10000; // nothing heard for this long: ask for a sign of life
+const SILENT_MS = 30000; // no message at all for this long: the connection is dead
 const LIVE_STALE_MS = 30000; // live stats normally arrive every 2 s
 const APP_JOB_MS = 180000; // longest wait for an app to start or stop
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,17 +33,20 @@ class TrueNAS extends EventEmitter {
     this.timers = [];
     this.reconnectTimer = null;
     this.gen = 0;
+    this.wants = () => true; // (kind) => is any key showing storage | alerts | app?
+    this.polls = {}; // kind -> run now
+    this.said = new Map(); // subject -> last warning, so the log only gets changes
     this.data = this.emptyData();
   }
 
   emptyData() {
     return {
       info: null,
-      cpu: null, cpuTemp: null, cores: [],
+      cpu: null, cpuTemp: null,
       mem: null, arc: null,
       ifaces: {}, ifaceNames: [], ifaceTypes: {}, mainIfaces: [],
       pools: [], alerts: [], apps: [],
-      hist: { cpu: [], ram: [], temp: [], down: {}, up: {} },
+      hist: { cpu: [], ram: [], down: {}, up: {} },
       lastRealtime: 0,
       updatedAt: 0,
     };
@@ -65,6 +69,14 @@ class TrueNAS extends EventEmitter {
 
   get baseUrl() { return this.cfg.host ? `https://${this.cfg.host}` : ''; }
 
+  // Log a problem once, not on every retry. ok() forgets it again.
+  warn(subject, message, kind = message) {
+    if (this.said.get(subject) === kind) return;
+    this.said.set(subject, kind);
+    this.log.warn(`${subject}: ${message}`);
+  }
+  ok(subject) { this.said.delete(subject); }
+
   setStatus(status, text) {
     if (this.status === status && this.statusText === text) return;
     this.status = status;
@@ -82,6 +94,7 @@ class TrueNAS extends EventEmitter {
       return;
     }
     this.retryMs = 2000;
+    this.said.clear();
     this.connect();
   }
 
@@ -101,21 +114,25 @@ class TrueNAS extends EventEmitter {
   scheduleReconnect() {
     const gen = this.gen;
     clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => { if (gen === this.gen) this.connect(); }, this.retryMs);
+    this.reconnectTimer = setTimeout(() => { if (gen === this.gen) this.connect(true); }, this.retryMs);
     this.retryMs = Math.min(this.retryMs * 2, 30000);
   }
 
-  connect() {
+  // A retry keeps showing the last error: nothing is logged or redrawn until something changes.
+  connect(retry = false) {
     this.stop();
     const gen = this.gen;
     const url = `wss://${this.cfg.host}/api/current`;
-    this.setStatus('connecting', 'Connecting…');
-    this.log.info(`Connecting to ${url}`);
+    if (!retry) {
+      this.setStatus('connecting', 'Connecting…');
+      this.log.info(`Connecting to ${url}`);
+    }
     let ws;
     try {
       ws = new WebSocket(url, {
         rejectUnauthorized: !this.cfg.allowSelfSigned,
         handshakeTimeout: 10000,
+        perMessageDeflate: false, // not worth the work on a home network
         maxPayload: 64 * 1024 * 1024,
       });
     } catch (e) {
@@ -128,7 +145,6 @@ class TrueNAS extends EventEmitter {
     ws.on('message', (buf) => { if (gen === this.gen) this.onMessage(buf); });
     ws.on('error', (err) => {
       if (gen !== this.gen) return;
-      this.log.warn('Connection error:', err.code || '', err.message);
       const m = String(err.code || err.message || '');
       if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/i.test(m)) this.lastError = 'Certificate not trusted';
       else if (/ENOTFOUND|EAI_AGAIN/i.test(m)) this.lastError = 'Address not found';
@@ -136,6 +152,7 @@ class TrueNAS extends EventEmitter {
       else if (/ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|timed out/i.test(m)) this.lastError = "Can't reach TrueNAS";
       else if (/Unexpected server response: (301|302|404)/.test(m)) this.lastError = 'Needs TrueNAS 25.04+';
       else this.lastError = "Can't reach TrueNAS";
+      this.warn('Connection error', err.message || err.code, this.lastError);
     });
     ws.on('close', () => {
       if (gen !== this.gen) return;
@@ -194,7 +211,7 @@ class TrueNAS extends EventEmitter {
       refused = await this.login();
     } catch (e) {
       if (gen !== this.gen) return;
-      this.log.error('Login failed:', e.message);
+      this.warn('Login failed', e.message);
       refused = loginRefusal(e);
       if (!refused) {
         // No real answer about the key (e.g. the NAS is still starting): try again later.
@@ -211,30 +228,41 @@ class TrueNAS extends EventEmitter {
     }
     this.retryMs = 2000;
     this.lastError = null;
+    this.ok('Connection error'); this.ok('Login failed');
     // Anything kept from an earlier connection is out of date until it is loaded again.
     Object.assign(this.data, { lastRealtime: 0, poolsLoaded: false, alertsLoaded: false, appsLoaded: false });
     this.setStatus('connected', 'Connected');
-    await this.refreshIfaceTypes(5000).catch((e) => this.log.warn('Port types unavailable:', e.message));
+    await this.refreshIfaceTypes(5000).catch((e) => this.warn('Port types unavailable', e.message));
     if (gen !== this.gen || this.status !== 'connected') return;
     await this.subscribeLive();
     if (gen !== this.gen || this.status !== 'connected') return;
     this.timers.push(setInterval(() => { if (gen === this.gen) this.checkAlive(); }, 5000));
-    const poll = (fn, ms) => {
+    // Pools, alerts and apps are only fetched while a key shows them.
+    this.polls = {};
+    const poll = (subject, fn, ms, kind) => {
       let busy = false; // never pile up requests on a slow NAS
+      let last = 0, done = 0;
       const run = () => {
-        if (gen !== this.gen || busy) return;
+        if (gen !== this.gen || busy || (kind && !this.wants(kind))) return;
+        if (Date.now() - done < ms - 60000) return; // slow ones: tried every minute until it works
         busy = true;
-        fn().catch((e) => this.log.warn(e.message)).finally(() => { busy = false; });
+        last = Date.now();
+        fn().then(() => { done = Date.now(); this.ok(subject); }, (e) => { if (!e.transport || gen === this.gen) this.warn(subject, e.message); })
+          .finally(() => { busy = false; });
       };
+      if (kind) this.polls[kind] = () => { if (Date.now() - last > 3000) run(); };
       run();
-      this.timers.push(setInterval(run, ms));
+      this.timers.push(setInterval(run, Math.min(ms, 60000)));
     };
-    poll(() => this.refreshInfo(), 60000);
-    poll(() => this.refreshIfaceTypes(), 60000);
-    poll(() => this.refreshPools(), 15000);
-    poll(() => this.refreshAlerts(), 10000);
-    poll(() => this.refreshApps(), 5000);
+    poll('System info', () => this.refreshInfo(), 600000);
+    poll('Port types unavailable', () => this.refreshIfaceTypes(), 600000);
+    poll('Pools', () => this.refreshPools(), 30000, 'storage');
+    poll('Alerts', () => this.refreshAlerts(), 30000, 'alerts');
+    poll('Apps', () => this.refreshApps(), 5000, 'app');
   }
+
+  // A key of this kind appeared: fetch its data now instead of at the next turn.
+  need(kind) { if (this.status === 'connected' && this.polls[kind]) this.polls[kind](); }
 
   // Returns null when logged in, or a short reason when TrueNAS turned the key down.
   // auth.login_with_api_key goes away in TrueNAS 28; its replacement needs the username.
@@ -256,20 +284,23 @@ class TrueNAS extends EventEmitter {
     this.liveAskedAt = Date.now();
     try {
       await this.call('core.subscribe', ['reporting.realtime']);
+      this.ok('Live stats unavailable');
     } catch (e) {
-      this.log.warn('Live stats unavailable:', e.message);
+      this.warn('Live stats unavailable', e.message);
     }
   }
 
   // Old numbers must not look live.
   checkAlive() {
     const now = Date.now();
-    if (now - this.lastMessageAt > SILENT_MS) {
+    const quiet = now - this.lastMessageAt;
+    if (quiet > QUIET_MS) this.call('core.ping', [], SILENT_MS).catch(() => {}); // any answer will do
+    if (quiet > SILENT_MS) {
       this.log.warn('TrueNAS stopped answering; reconnecting');
       this.lastError = 'TrueNAS stopped answering';
       this.dropConnection();
     } else if (now - Math.max(this.data.lastRealtime, this.liveAskedAt || 0) > LIVE_STALE_MS) {
-      this.log.warn('Live stats stopped; asking for them again');
+      this.warn('Live stats', 'stopped; asking for them again');
       this.data.lastRealtime = 0;
       this.changed();
       this.subscribeLive();
@@ -365,7 +396,6 @@ class TrueNAS extends EventEmitter {
       d.cpu = num(agg.usage);
       const temps = Object.entries(f.cpu).filter(([k]) => k !== 'cpu').map(([, v]) => num(v?.temp)).filter((t) => t != null && t > 0);
       d.cpuTemp = num(agg.temp) || (temps.length ? Math.max(...temps) : null);
-      d.cores = Object.entries(f.cpu).filter(([k]) => /^cpu\d+$/.test(k)).map(([, v]) => num(v?.usage) || 0);
     }
     if (f.memory) {
       const total = num(f.memory.physical_memory_total);
@@ -373,10 +403,7 @@ class TrueNAS extends EventEmitter {
       if (total) d.mem = { total, used: Math.max(0, total - (avail || 0)), arc: num(f.memory.arc_size) || 0 };
     }
     if (f.memory || f.zfs) {
-      d.arc = {
-        size: num(f.memory?.arc_size) || 0,
-        hit: num(f.zfs?.demand_data_hit_percentage),
-      };
+      d.arc = { size: num(f.memory?.arc_size) || 0 };
     }
     if (f.interfaces) {
       d.ifaces = {};
@@ -404,7 +431,7 @@ class TrueNAS extends EventEmitter {
     }
     if (d.cpu != null) pushArr(d.hist.cpu, d.cpu);
     if (d.mem) pushArr(d.hist.ram, (d.mem.used / d.mem.total) * 100);
-    if (d.cpuTemp != null) pushArr(d.hist.temp, d.cpuTemp);
+    if (!d.lastRealtime) this.ok('Live stats');
     d.lastRealtime = now;
     this.changed();
   }
