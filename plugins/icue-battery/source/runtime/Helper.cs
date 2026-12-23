@@ -80,11 +80,11 @@ namespace IcueBattery
             {
                 StringBuilder sb = new StringBuilder();
                 sb.Append("{\"ok\":").Append(snapOk ? "true" : "false");
+                sb.Append(",\"t\":").Append(snapTime); // always sent: the plugin needs it to tell "no receiver" from "still starting" (0)
                 if (snapOk)
                 {
                     sb.Append(",\"battery\":").Append(snapBattery.ToString("0.0", CultureInfo.InvariantCulture));
-                    sb.Append(",\"charging\":").Append(snapCharge == 1 ? "true" : "false");
-                    sb.Append(",\"t\":").Append(snapTime);
+                    sb.Append(",\"charging\":").Append(snapCharge == 1 ? "true" : snapCharge == 2 ? "false" : "null"); // null = not known right now
                 }
                 sb.Append(",\"pid\":\"").Append(Helper.Esc(snapPid)).Append("\",\"note\":\"").Append(Helper.Esc(snapNote)).Append("\"}");
                 return sb.ToString();
@@ -125,9 +125,11 @@ namespace IcueBattery
         }
 
         // Opens the receiver's control collection (usage page FF42, usage 0001). Returns INVALID if not there.
-        static IntPtr Open(out int inLen, out int outLen, out string pid)
+        // Reading and writing get a handle each: on one ordinary handle Windows makes every write wait until the pending
+        // read finishes, so each request would sit there until the headset happened to send something (about every 24 s).
+        static IntPtr Open(out IntPtr writer, out int inLen, out int outLen, out string pid)
         {
-            inLen = 0; outLen = 0; pid = "";
+            writer = INVALID; inLen = 0; outLen = 0; pid = "";
             IntPtr best = INVALID; string bestPath = null; int bestRank = 99;
             foreach (string path in HidPaths())
             {
@@ -164,8 +166,15 @@ namespace IcueBattery
                 }
             }
             if (bestPath == null) return INVALID;
-            best = CreateFileW(bestPath, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-            if (best == INVALID) Tell("warn", "Cannot open the receiver for reading and writing: error " + Marshal.GetLastWin32Error());
+            best = CreateFileW(bestPath, 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (best == INVALID) { Tell("warn", "Cannot open the receiver for reading: error " + Marshal.GetLastWin32Error()); return INVALID; }
+            writer = CreateFileW(bestPath, 0x40000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (writer == INVALID)
+            {
+                Tell("warn", "Cannot open the receiver for writing: error " + Marshal.GetLastWin32Error());
+                CloseHandle(best);
+                return INVALID;
+            }
             return best;
         }
 
@@ -221,7 +230,6 @@ namespace IcueBattery
             w[0] = 0x02; w[1] = route; w[2] = 0x02; w[3] = cmd;
             int written;
             if (!WriteFile(h, w, outLen, out written, IntPtr.Zero)) { readerDead = true; return false; }
-            DateTime sent = DateTime.UtcNow;
             DateTime end = DateTime.UtcNow.AddMilliseconds(500);
             while (DateTime.UtcNow < end && !readerDead && !stop)
             {
@@ -229,48 +237,9 @@ namespace IcueBattery
                 lock (inbox) { if (inbox.Count > 0) r = inbox.Dequeue(); }
                 if (r == null) { inboxEvent.WaitOne(50); continue; }
                 int wantRoute = route == 0x09 ? 1 : 0;
-                if (r.Length >= 6 && r[0] == 0x01 && r[1] == wantRoute && r[2] == (cmd == 0x12 || cmd == 0x13 ? cmd : (byte)0x02) && r[3] == 0) { reply = r; if (cmd == 0x10) Helper.Log("info", "Charge request answered in " + (int)(DateTime.UtcNow - sent).TotalMilliseconds + " ms"); return true; }
+                if (r.Length >= 6 && r[0] == 0x01 && r[1] == wantRoute && r[2] == (cmd == 0x12 || cmd == 0x13 ? cmd : (byte)0x02) && r[3] == 0) { reply = r; return true; }
             }
             return true; // sent fine, just no usable answer
-        }
-
-        // Diagnostic: reads every low property id once to find which ones answer, then re-reads the ones
-        // that did and logs each change, so plugging the cable in shows which property carries "charging".
-        static readonly Dictionary<int, string> probeSeen = new Dictionary<int, string>();
-        static List<int> probeIds = null;
-        static void ProbeProperties(IntPtr h, int outLen)
-        {
-            bool first = probeIds == null;
-            List<int> ids = new List<int>();
-            if (first) { probeIds = new List<int>(new int[] { 0x02, 0x03, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x3a, 0x46, 0x47, 0x48, 0x53 }); }
-            ids = probeIds;
-            foreach (int id in ids.ToArray())
-            {
-                if (stop || readerDead) return;
-                byte[] r = null;
-                lock (inbox) inbox.Clear();
-                inboxEvent.Reset();
-                byte[] w = new byte[outLen];
-                w[0] = 0x02; w[1] = 0x09; w[2] = 0x02; w[3] = (byte)id;
-                int written;
-                if (!WriteFile(h, w, outLen, out written, IntPtr.Zero)) { readerDead = true; return; }
-                DateTime end = DateTime.UtcNow.AddMilliseconds(first ? 200 : 400);
-                while (DateTime.UtcNow < end && r == null)
-                {
-                    byte[] f = null;
-                    lock (inbox) { if (inbox.Count > 0) f = inbox.Dequeue(); }
-                    if (f == null) { inboxEvent.WaitOne(30); continue; }
-                    if (f.Length >= 6 && f[0] == 0x01 && f[1] == 1 && f[2] == 0x02) r = f;
-                }
-                if (r == null) continue;
-                string hex = Hex(r, 10);
-                string old;
-                if (!probeSeen.TryGetValue(id, out old) || old != hex)
-                {
-                    probeSeen[id] = hex;
-                    Helper.Log("info", "Probe property " + id.ToString("x2") + (old == null ? ": " : " changed " + old + " -> ") + hex);
-                }
-            }
         }
 
         // The receiver also sends iCUE's own replies to us, and a reply does not say which property it answers.
@@ -317,7 +286,8 @@ namespace IcueBattery
             Request(h, outLen, 0x09, 0x0F, out r);
             if (r == null) return -1;
             int v = r[4] | (r[5] << 8);
-            return v >= 1 && v <= 1000 ? v / 10.0 : -1;
+            // 1 and 2 are what a charge reply looks like (replies do not say what they answer): never take them for 0.1 % / 0.2 %
+            return v >= 3 && v <= 1000 ? v / 10.0 : -1;
         }
 
         // logs every Corsair HID collection once (also ones that appear later, e.g. when the headset is plugged in by cable)
@@ -365,8 +335,8 @@ namespace IcueBattery
             while (!stop)
             {
                 int inLen, outLen; string pid;
-                IntPtr h;
-                try { h = Open(out inLen, out outLen, out pid); }
+                IntPtr h, writer;
+                try { h = Open(out writer, out inLen, out outLen, out pid); }
                 catch (Exception ex) { SetSnap(false, 0, 0, "scan failed: " + ex.Message, ""); Sleep(10000); continue; }
                 if (h == INVALID)
                 {
@@ -384,24 +354,24 @@ namespace IcueBattery
                 {
                     try
                     {
-                        // The receiver answers about one request every 24 s, so every request costs time. Charge state first (it is what
+                        // Every reply makes iCUE log a warning, so ask for no more than needed. Charge state first (it is what
                         // changes); the battery level only every 5th round, or when the charge state changed.
                         bool trust = trustNext; trustNext = false;
                         byte[] r2;
-                        int charge = ReadChargeStable(h, outLen, out r2, trust);
+                        int charge = ReadChargeStable(writer, outLen, out r2, trust);
                         double bat = -1;
                         if (charge != 0 && okBat >= 0 && charge == lastCharge && sinceBat < 4) { bat = okBat; sinceBat++; }
                         else
                         {
-                            bat = ReadBatteryStable(h, outLen);
+                            bat = ReadBatteryStable(writer, outLen);
                             if (bat < 0)
                             {
                                 // wake handshake (receiver firmware query, receiver and headset heartbeat), then ask again
                                 byte[] ignore;
-                                Request(h, outLen, 0x08, 0x13, out ignore);
-                                Request(h, outLen, 0x08, 0x12, out ignore);
-                                Request(h, outLen, 0x09, 0x12, out ignore);
-                                bat = ReadBatteryStable(h, outLen);
+                                Request(writer, outLen, 0x08, 0x13, out ignore);
+                                Request(writer, outLen, 0x08, 0x12, out ignore);
+                                Request(writer, outLen, 0x09, 0x12, out ignore);
+                                bat = ReadBatteryStable(writer, outLen);
                             }
                             sinceBat = 0;
                         }
@@ -426,8 +396,11 @@ namespace IcueBattery
                     if (CheckNow) trustNext = true;
                     CheckNow = false;
                 }
-                try { CancelIoEx(h, IntPtr.Zero); } catch (Exception) { }
-                try { CloseHandle(h); } catch (Exception) { }
+                // the reader must be out of ReadFile before its handle is closed; repeat in case it was just between two reads
+                readerDead = true;
+                for (int i = 0; i < 20 && rt.IsAlive; i++) { CancelIoEx(h, IntPtr.Zero); rt.Join(100); }
+                CloseHandle(writer);
+                if (!rt.IsAlive) CloseHandle(h);
                 if (!stop) { SetSnap(false, 0, 0, "receiver connection lost, retrying", pid); Sleep(3000); }
             }
         }
@@ -694,6 +667,15 @@ namespace IcueBattery
             stopRequested = true; // the plugin closed our input: exit
         }
 
+        // Closing the session also ends the event subscription, so subscribe again (and forget old events) afterwards.
+        static void Disconnect()
+        {
+            try { CorsairDisconnect(); } catch (Exception) { }
+            sessionState = 1;
+            subscribed = false;
+            lock (connectedMap) connectedMap.Clear();
+        }
+
         static void Connect()
         {
             int e = CorsairConnect(keepAlive, IntPtr.Zero);
@@ -721,8 +703,7 @@ namespace IcueBattery
                 if (rescanRequested)
                 {
                     rescanRequested = false;
-                    try { CorsairDisconnect(); } catch (Exception) { }
-                    sessionState = 1;
+                    Disconnect();
                     Thread.Sleep(300);
                     Connect();
                     sinceConnect = 0;
@@ -744,7 +725,7 @@ namespace IcueBattery
                 if (sinceConnect >= 20)
                 {
                     sinceConnect = 0;
-                    try { CorsairDisconnect(); } catch (Exception) { }
+                    Disconnect();
                     Thread.Sleep(300);
                     Connect();
                 }

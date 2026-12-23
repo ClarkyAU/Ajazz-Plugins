@@ -48,16 +48,19 @@ async function start(opts) {
       sock.on('message', (raw) => {
         const msg = JSON.parse(String(raw));
         host.received.push(msg);
-        if (msg.event === 'registerPlugin') resolve();
+        if (msg.event === 'registerPlugin') { if (opts.appearFirst) setTimeout(() => api.appear(opts.appearFirst), 0); resolve(); }
         else if (msg.event === 'setImage') { const im = { svg: decode(msg.payload.image), url: msg.payload.image, at: Date.now(), ctx: msg.context }; host.images.set(msg.context, im); host.history.push(im); }
-        else if (msg.event === 'getGlobalSettings') sock.send(JSON.stringify({ event: 'didReceiveGlobalSettings', payload: { settings: host.globals } }));
+        else if (msg.event === 'getGlobalSettings') {
+          const reply = JSON.stringify({ event: 'didReceiveGlobalSettings', payload: { settings: host.globals } });
+          setTimeout(() => sock.send(reply), opts.globalsDelay || 0);
+        }
         else if (msg.event === 'setGlobalSettings') host.globals = msg.payload;
         else if (msg.event === 'sendToPropertyInspector') host.pi.push(msg);
       });
     });
   });
 
-  const helperCmd = JSON.stringify({ cmd: NODE, args: [path.join(__dirname, 'fake-helper.js'), stateFile] });
+  const helperCmd = JSON.stringify(opts.helperCmd || { cmd: NODE, args: [path.join(__dirname, 'fake-helper.js'), stateFile] });
   const child = spawn(NODE, [path.join(pluginDir, 'plugin', 'index.js'), '-port', String(port), '-pluginUUID', 'PLUGINUUID', '-registerEvent', 'registerPlugin',
     '-info', JSON.stringify({ application: { version: '3.10.200' }, devices: [{ id: 'deck1', name: 'AKP153E', size: { columns: 6, rows: 3 } }] })],
   { env: Object.assign({}, process.env, { ICUEBATTERY_HELPER_CMD: helperCmd }), stdio: ['ignore', 'pipe', 'pipe'] });

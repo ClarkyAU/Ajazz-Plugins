@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows the **real battery percentage** of your Corsair device, with a picture of the device. Corsair's own iCUE app only shows Low, Medium or High. It also shows when the headset is charging (animated) and when it is switched off.
 
 - **Plugin ID:** `com.clarkyau.icuebattery`
-- **Version:** 1.0.0 (26 Oct 2026)
+- **Version:** 1.0.1 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, and Corsair iCUE running. Nothing else to install: it runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 - **Made with:** an HS80 MAX Wireless headset. Other Corsair devices should show their battery percentage but are untested.
 
@@ -34,10 +34,10 @@ Other keys say "Add the Setup key" or "Finish the Setup key" until the Setup key
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.icuebattery-1.0.0.zip` and unzip the whole thing.
+1. Download `releases/com.clarkyau.icuebattery-1.0.1.zip` and unzip the whole thing.
 2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your key settings are kept.
 3. In iCUE: Settings > Software and Games > switch on **Enable SDK** (once).
-4. In iCUE, for the headset: switch on **Enable Battery Gauge in Notification Area**. This is how the plugin gets "Charging" and "switched off" instantly (English iCUE only). Without it the plugin still works, but charging shows 20-40 seconds late and only for the HS80 MAX.
+4. In iCUE, for the headset: switch on **Enable Battery Gauge in Notification Area**. This is how the plugin gets "Charging" and "switched off" instantly (English iCUE only). Without it the plugin still works, but charging follows the "Check every" time instead of being instant, and only works for the HS80 MAX.
 5. In the Ajazz software, drag the iCUE Battery keys onto your deck. Add the **Setup** key first, then the Device keys.
 
 To remove it, double-click `uninstall.bat` (from the unzipped release). Your saved settings stay.
@@ -46,11 +46,11 @@ The `install.bat` and `uninstall.bat` in this folder are copies of the ones insi
 
 ## How it gets the numbers
 
-Corsair's iCUE SDK gives the battery percentage. It has no "charging" or "switched off" value, so the plugin also reads, in this order: iCUE's tray icon text (real time), the headset's USB receiver (20-40 seconds behind), and the SDK's connected/disconnected event. The full story, with the evidence, is in `NOTES.md`.
+Corsair's iCUE SDK gives the battery percentage. It has no "charging" or "switched off" value, so the plugin also reads, in this order: iCUE's tray icon text (real time), the headset's USB receiver (at each "Check every"), and the SDK's connected/disconnected event. The full story, with the evidence, is in `NOTES.md`.
 
 ## What is tested, and what needs the real headset
 
-Tested (32 tests pass on Node 20.8.1, against a fake Ajazz host and a fake helper, with every key picture checked and whole-deck previews):
+Tested (36 tests pass on Node 20.8.1, against a fake Ajazz host and a fake helper, with every key picture checked and whole-deck previews):
 - start-up, the Setup key and the "Add/Finish the Setup key" messages
 - battery levels, colours, bar, the low warning and turning it off
 - charging, from the tray text, from the receiver, and the guess for a PC without a receiver
@@ -60,9 +60,10 @@ Tested (32 tests pass on Node 20.8.1, against a fake Ajazz host and a fake helpe
 - the helper's C# compiles as C# 5 (what Windows PowerShell understands). The tray reader could not be fully compiled on Linux.
 
 Confirmed on the author's PC with an HS80 MAX Wireless:
-- real battery percentage, "Charging" in real time from the tray text, the receiver reading (and that it only answers every 24 seconds), and the SDK "disconnected" event
+- real battery percentage, "Charging" in real time from the tray text, the receiver reading (since 1.0.1 it answers at once), and the SDK "disconnected" event
 
 Still needs checking on the real headset:
+- 1.0.1: "Charging" from the receiver alone when the cable goes in and out
 - the key going grey the moment the tray text disappears when the headset is switched off (installed, not yet seen)
 - other Corsair devices (battery percentage only, from the SDK)
 

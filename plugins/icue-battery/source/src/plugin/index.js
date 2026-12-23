@@ -11,7 +11,7 @@ const helperHost = require('./helperHost');
 const PLUGIN_ID = 'com.clarkyau.icuebattery';
 const ACTION_HEADSET = PLUGIN_ID + '.headset';
 const ACTION_SETUP = PLUGIN_ID + '.setup';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 // ---- start-up arguments ---------------------------------------------------------------------
 const argv = process.argv.slice(2);
@@ -29,10 +29,12 @@ log.info('Host ' + ((hostInfo.application && hostInfo.application.version) || '?
 // ---- state ----------------------------------------------------------------------------------
 const keys = new Map();        // context -> key
 let globals = { device: 'auto', setupSeen: false, poll: 10 };
-let globalsLoaded = false;
+let globalsLoaded = false;   // known, or given up waiting: keys may be drawn
+let globalsReceived = false; // really received: only then may we save, or defaults would replace the user's choices
 const hs = { session: 0, icue: '', sdk: '', hid: null, hidSeen: 0, devices: [], helperRunning: false, gotState: false, since: Date.now() };
 const loggedDevices = new Map();
 const batteryShown = new Map(); // device id -> did iCUE report a battery value last time
+const lastCharging = { known: false }; // the receiver's last definite answer, used while it answers but the charge state is unclear
 const missingSince = new Map(); // device id -> when its battery reading disappeared (the headset does this while charging)
 const CHARGING_AFTER_MS = 3000;
 let tick = 0;
@@ -68,6 +70,12 @@ function hidFresh() {
   const h = hs.hid;
   if (!h || !h.ok || !h.t) return false;
   return Date.now() / 1000 - h.t <= globals.poll * 3 + 10;
+}
+// charging is null when the receiver answered but the charge state was unclear: keep the last answer, unless iCUE reports a
+// battery value (it gives none while charging).
+function receiverCharging(hid, dev) {
+  if (hid.charging != null) return hid.charging === true;
+  return lastCharging.known && dev.props.battery == null;
 }
 let lastHidLog = '';
 function noteHid() {
@@ -119,7 +127,7 @@ function currentDevice(id) {
     const hid = live.kind === 8 && hidFresh() ? hs.hid : null;
     // The tray icon text is the quickest and is iCUE's own word: it wins over the receiver.
     const tray = trayStatus(live.model);
-    const charging = tray != null ? /^charging/i.test(tray) : (hid ? hid.charging === true : guess);
+    const charging = tray != null ? /^charging/i.test(tray) : (hid ? receiverCharging(hid, live) : guess);
     // level: the receiver's reading while charging (iCUE gives none then), otherwise iCUE's own number
     let level = live.props.battery;
     if (charging) level = hid ? Math.round(hid.battery) : lastBattery;
@@ -273,6 +281,8 @@ function onState(msg) {
   if (msg.session !== hs.session) { log.info('iCUE session state ' + msg.session + ', iCUE ' + (msg.icue || '?')); hs.session = msg.session; hs.since = Date.now(); }
   hs.icue = msg.icue || ''; hs.sdk = msg.sdk || '';
   hs.hid = msg.hid || null;
+  if (!hs.hid || !hs.hid.ok) lastCharging.known = false;
+  else if (hs.hid.charging != null) lastCharging.known = hs.hid.charging === true;
   hs.tray = Array.isArray(msg.tray) ? msg.tray : [];
   noteHid();
   hs.devices = (msg.devices || []).map((d) => ({ id: d.id, model: d.model, kind: d.kind, supported: d.supported, props: d.props || {}, connected: d.connected }));
@@ -321,6 +331,14 @@ function setGlobals(g) {
   helper.setPoll(globals.poll);
 }
 
+// Remembers that the Setup key has been added. Waits for the saved settings first.
+function noteSetupKey() {
+  if (!globalsReceived || globals.setupSeen) return;
+  if (!Array.from(keys.values()).some((k) => k.action === ACTION_SETUP)) return;
+  globals.setupSeen = true;
+  saveGlobals();
+}
+
 function saveGlobals() {
   send({ event: 'setGlobalSettings', context: pluginUUID, payload: globals });
 }
@@ -339,7 +357,7 @@ function onMessage(raw) {
       keys.set(msg.context, key);
       log.info('Key added: ' + (msg.action === ACTION_SETUP ? 'setup' : 'headset') + ' at column ' + pos.col + ', row ' + pos.row +
         ' (reported ' + JSON.stringify(p.coordinates) + ')');
-      if (msg.action === ACTION_SETUP && !globals.setupSeen) { globals.setupSeen = true; saveGlobals(); }
+      noteSetupKey();
       redrawAll();
       break;
     }
@@ -356,6 +374,8 @@ function onMessage(raw) {
     case 'didReceiveGlobalSettings':
       setGlobals(p.settings);
       globalsLoaded = true;
+      globalsReceived = true;
+      noteSetupKey();
       redrawAll();
       break;
     case 'keyDown': {
