@@ -1,0 +1,1 @@
+^[0-9A-F]{16}$|chrome|chromium|msedge|microsoftedge|firefox|mozilla|zen-?browser|brave|vivaldi|librewolf|waterfox|floorp|thebrowsercompany|duckduckgo|iexplore|telegram|whatsapp|discord|^opera(stable|gx|air|crypto|beta|developer|next)*([._ ]|$)|^(zen|arc|dia|comet|helium|thorium|ladybird|palemoon|yandex|maxthon|cromite|falkon|qutebrowser)([._ ]|$)

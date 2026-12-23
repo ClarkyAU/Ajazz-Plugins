@@ -20,6 +20,8 @@ const releases = path.join(media, 'releases');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'plugin', name, 'manifest.json'), 'utf8'));
 if (manifest.Version !== version) throw new Error(`manifest.json says ${manifest.Version}, package.json ${version}: run "node tools/make-manifest.js"`);
 
+if (!fs.existsSync(path.join(root, 'plugin', name, 'plugin', 'media.exe'))) throw new Error('plugin/media.exe is missing: run "npm run build" on Windows');
+
 // notes: the first bullet of this version in CHANGELOG.md
 const log = fs.readFileSync(path.join(media, 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n');
 const section = log.split(/^## /m).find((s) => s.startsWith(version + ' '));
@@ -43,7 +45,7 @@ for (const f of ['install.bat', 'uninstall.bat', 'install.ps1']) fs.copyFileSync
 const readme = fs.readFileSync(path.join(out, name, 'README.txt'), 'utf8').replace(/\r?\n/g, '\r\n');
 fs.writeFileSync(path.join(out, 'README.txt'), readme);
 
-const skip = [path.join(root, 'node_modules'), dist, path.join(root, 'test', 'out'), path.join(root, 'plugin', name, 'plugin', 'index.js')];
+const skip = [path.join(root, 'node_modules'), dist, path.join(root, 'test', 'out'), ...['index.js', 'media.exe'].map((f) => path.join(root, 'plugin', name, 'plugin', f))];
 const skipped = (p) => skip.includes(p.replace(/^\\\\\?\\/, '')); // Windows: cpSync hands over \\?\C:\... paths
 const source = path.join(dist, 'now-playing');
 fs.mkdirSync(source);

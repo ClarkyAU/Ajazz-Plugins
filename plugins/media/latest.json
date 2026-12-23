@@ -1,5 +1,5 @@
 {
-  "version": "2.1.1",
-  "sha256": "f916d08ac8d67bdeb840afcdd05196cbe2c536f8057e29dc26c9773954d44922",
-  "notes": "Much lighter on the PC, and fixes for album art, joined keys and the installer."
+  "version": "2.2.0",
+  "sha256": "9efca85371c803926b78f778db9d76f760dbcf5bf11b9855019ac4bd15190d7b",
+  "notes": "Uses much less memory: a small built-in helper program replaces the PowerShell script."
 }

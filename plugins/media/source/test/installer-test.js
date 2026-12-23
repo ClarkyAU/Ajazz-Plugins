@@ -110,12 +110,12 @@ if (process.platform === 'win32') {
 $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -like 'Select-*'},$true) | % { Invoke-Expression $_.Extent.Text }
 $data='C:\\U\\Roaming\\HotSpot\\StreamDock'; $dest="$data\\plugins\\com.clarkyau.nowplaying.sdPlugin"; $oldDir="$data\\plugins\\dev.nowplaying.deck.sdPlugin"
 $mk={param($n,$p) [pscustomobject]@{ProcessName=$n;Path=$p}}
-$a=Select-AppProcess @((& $mk 'Stream Dock AJAZZ' 'C:\\PF\\Stream Dock AJAZZ Global\\Stream Dock AJAZZ.exe'),(& $mk 'node20' 'C:\\PF\\Stream Dock AJAZZ Global\\node\\node20.exe'),(& $mk 'app' "$data\\plugins\\x\\app.exe"),(& $mk 'esbuild' 'C:\\U\\My Drive\\Stream Dock\\esbuild.exe'),(& $mk 'System' $null)) $data
+$a=Select-AppProcess @((& $mk 'Stream Dock AJAZZ' 'C:\\PF\\Stream Dock AJAZZ Global\\Stream Dock AJAZZ.exe'),(& $mk 'node20' 'C:\\PF\\Stream Dock AJAZZ Global\\node\\node20.exe'),(& $mk 'app' "$data\\plugins\\x\\app.exe"),(& $mk 'media' "$data\\plugins\\com.clarkyau.nowplaying.sdPlugin\\plugin\\media.exe"),(& $mk 'esbuild' 'C:\\U\\My Drive\\Stream Dock\\esbuild.exe'),(& $mk 'System' $null)) $data
 $c={param($i,$n,$l) [pscustomobject]@{ProcessId=$i;Name=$n;CommandLine=$l}}
 $b=Select-PluginProcess @((& $c 1 'node20.exe' "node20 $($dest.Replace('\\','/'))/plugin/index.js"),(& $c 2 'powershell.exe' "powershell -File $dest\\plugin\\media.ps1"),(& $c 3 'notepad.exe' "notepad $dest\\README.txt"),(& $c 4 'node.exe' 'node server.js com.clarkyau.nowplaying'),(& $c 5 'powershell.exe' "powershell -File C:\\T\\update.ps1 -PluginsDir $data\\plugins"))
 "$(@($a.all).ProcessName -join '|') / $(@($a.exes).Count) / $(@($b).ProcessId -join '|')"`.replace(/\\\\/g, '\\');
   const got = execFileSync(PWSH, ['-NoProfile', '-Command', probe], { encoding: 'utf8' }).trim();
-  check(got === 'Stream Dock AJAZZ|node20|app / 1 / 1|2', 'only the software, its plugins and this plugin are closed (' + got + ')');
+  check(got === 'Stream Dock AJAZZ|node20|app|media / 1 / 1|2', 'only the software, its plugins and this plugin are closed (' + got + ')');
 }
 for (const x of [t, t2, t3]) fs.rmSync(x.base, { recursive: true, force: true });
 console.log(failures ? `${failures} installer check(s) FAILED` : 'All installer checks passed');

@@ -6,7 +6,7 @@
  * Actions: Album Art, Track Info, Time, Progress Bar (neighbouring keys join
  * into one display), Play / Pause, Previous, Next, Volume Down / Up, Mute.
  *
- * Track info comes from Windows' own media controls (media.ps1), so it works
+ * Track info comes from Windows' own media controls (media.exe), so it works
  * with Spotify, Apple Music etc. without any sign-in. Web browsers are ignored.
  */
 

@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2.2.0 - 2026-12-24
+
+- Uses much less memory: a small built-in helper program replaces the PowerShell script.
+- The helper (`media.exe`, 16 KB, source in `source/helper/media.cs`) reacts when Windows reports a change instead of asking every 0.4 s. Side by side with Spotify playing: 22 MB instead of 89 MB, and too little CPU to measure instead of about 3 ms per second.
+- If `media.exe` cannot run (blocked by an antivirus, for example), the plugin switches to the PowerShell script by itself.
+- The cover is no longer read 12 times after every song change: checking stops once a new cover has been seen twice.
+- The list of ignored browsers and chat apps is now in `ignored-apps.txt`.
+
 ## 2.1.1 - 2026-12-24
 
 - Much lighter on the PC, and fixes for album art, joined keys and the installer.

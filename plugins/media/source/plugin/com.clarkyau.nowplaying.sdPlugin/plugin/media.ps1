@@ -1,4 +1,5 @@
 # Now Playing helper for the com.clarkyau.nowplaying plugin (Ajazz / Stream Dock).
+# Only used when media.exe (helper/media.cs) is missing or cannot run on this PC.
 #
 # Reads the current Windows media session (the same one shown in the Windows
 # volume flyout) and prints one JSON object per line to stdout:
@@ -11,14 +12,14 @@
 #
 # Works with any player app that integrates with Windows media controls
 # (Spotify, Apple Music, foobar2000, VLC, etc.). No login needed.
-# Web browsers and chat apps are ignored; see $ignoredApps.
+# Web browsers and chat apps are ignored; see ignored-apps.txt.
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
 # Apps that are never shown or controlled, matched against the Windows app ID.
 # Firefox, Zen and other Mozilla-based browsers register as a 16-digit code.
-$ignoredApps = '^[0-9A-F]{16}$|chrome|chromium|msedge|microsoftedge|firefox|mozilla|zen-?browser|brave|vivaldi|librewolf|waterfox|floorp|thebrowsercompany|duckduckgo|iexplore|telegram|whatsapp|discord|^opera(stable|gx|air|crypto|beta|developer|next)*([._ ]|$)|^(zen|arc|dia|comet|helium|thorium|ladybird|palemoon|yandex|maxthon|cromite|falkon|qutebrowser)([._ ]|$)'
+$ignoredApps = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'ignored-apps.txt')).Trim()
 
 $out = [Console]::Out
 function Emit($obj) {
@@ -172,8 +173,11 @@ $pendingLine = $stdin.ReadLineAsync()
 $lastStateJson = ''
 $lastTrackKey = $null
 $lastArtHash = ''
-$artAttempts = 0
-$artNext = [DateTime]::MinValue
+# When to look for the cover (seconds after the song changed), until a new one
+# has been seen twice: players often publish the new title before the new cover.
+$artTimes = 0, 0.4, 1, 2.5, 5, 10, 20, 40, 60
+$artLook = $artTimes.Count
+$trackAt = [DateTime]::Now
 $changedAt = [DateTime]::Now
 $md5 = [System.Security.Cryptography.MD5]::Create()
 $lastErrorAt = [DateTime]::MinValue
@@ -235,27 +239,24 @@ while ($true) {
 
         if ($trackKey -ne $lastTrackKey) {
             $lastTrackKey = $trackKey
-            # Players often publish the new title before the new artwork, so keep
-            # re-checking the artwork: 12 quick looks after every track change, then
-            # one every 5 s for a minute if it is still the last song's (or missing).
-            $artAttempts = 24
-            $artNext = [DateTime]::MinValue
+            $artLook = 0
+            $trackAt = [DateTime]::Now
             $artBefore = $lastArtHash
             $artRead = $false
             if ($trackKey -eq '') {
                 $lastArtHash = ''
                 Emit @{ type = 'art'; key = ''; mime = ''; data = '' }
-                $artAttempts = 0
+                $artLook = $artTimes.Count
             }
         }
 
-        if ($artAttempts -gt 0 -and $null -ne $props -and [DateTime]::Now -ge $artNext) {
-            $artAttempts--
-            if ($artAttempts -lt 13) { $artNext = [DateTime]::Now.AddSeconds(5) }
+        if ($artLook -lt $artTimes.Count -and $null -ne $props -and ([DateTime]::Now - $trackAt).TotalSeconds -ge $artTimes[$artLook]) {
+            $artLook++
+            $again = $artRead
             try { $art = Read-Art $props; $artRead = $true }
             catch {
-                # Every try failed: clear the cover rather than keep the last song's.
-                if ($artAttempts -eq 12 -and -not $artRead) {
+                # No try worked for 5 seconds: clear the cover rather than keep the last song's.
+                if ($artLook -eq 5 -and -not $artRead) {
                     $lastArtHash = ''
                     Emit @{ type = 'art'; key = $trackKey; mime = ''; data = '' }
                 }
@@ -263,6 +264,7 @@ while ($true) {
             }
             $hash = if ($null -eq $art) { 'none' } else { [BitConverter]::ToString($md5.ComputeHash($art.bytes)) }
             if ($hash -ne $lastArtHash) {
+                $again = $false
                 $lastArtHash = $hash
                 if ($null -eq $art) {
                     Emit @{ type = 'art'; key = $trackKey; mime = ''; data = '' }
@@ -271,7 +273,7 @@ while ($true) {
                     Emit @{ type = 'art'; key = $trackKey; mime = $art.mime; data = [Convert]::ToBase64String((Convert-Art $art.bytes)) }
                 }
             }
-            if ($artAttempts -le 12 -and $hash -ne 'none' -and $hash -ne $artBefore) { $artAttempts = 0 }
+            if ($again -and $hash -ne 'none' -and $hash -ne $artBefore) { $artLook = $artTimes.Count }
         }
     }
     catch {

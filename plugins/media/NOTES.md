@@ -29,6 +29,13 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - Scrolling runs only while something is playing. When paused, the current pass finishes and then no timer runs.
 - Tried and dropped, no measurable gain: lazy WebAssembly compilation, smaller V8 or .NET heaps, leaving out the C# compile in `media.ps1`. Most of the helper's memory is Windows PowerShell itself.
 
+## The helper program (2.2.0)
+- Owner asked to replace the PowerShell helper to save memory (said in chat, 2026-12-24).
+- `helper/media.cs` is compiled by the C# 5 compiler inside Windows, against the Windows metadata in System32: no SDK needed. `AsTask()` does not compile that way, so `Get` waits on `Completed` itself.
+- `media.exe` is not signed. `media.js` falls back to `media.ps1` if it is missing, cannot start, or stops before saying what is playing. `plugin.log` says which one runs.
+- `media.ps1` must stay in the package: the updaters of 2.1.x refuse a download without it.
+- After a push GitHub can serve the old `latest.json` for up to 5 minutes, so wait before trying the Update button.
+
 ## Updates from GitHub (2.1.0)
 - Owner chose an Update button over fully automatic updates (said in chat, 2026-12-24).
 - **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `node tools/make-manifest.js`, `npm run package`, commit, push.
@@ -37,7 +44,7 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because the 2.1.0 and older `install.ps1` stopped every process with that ID on its command line. Newer ones only stop Node and PowerShell running a file inside the plugin folder.
 - PowerShell started with Node's `detached` does nothing (no console). A short PowerShell runs `Start-Process -WindowStyle Hidden` instead; that survives the software closing.
 - 2.0.1 and older have no Update button: install 2.1.0 once by hand.
-- `install.ps1` closing and reopening the real software worked on the owner's PC (2.1.0, 2026-12-24). A real update through the button is not confirmed yet.
+- `install.ps1` closing and reopening the real software worked on the owner's PC (2.1.0, 2026-12-24). 2.1.0 to 2.1.1 through the button worked there too.
 
 ## Now Playing 2.0.1 decisions
 - Owner only wants player apps, not browsers (said in chat, 2026-12-22). `Get-PlayerSession` uses Windows' current session unless it is on the ignore list, then any other player, playing first. With only an ignored app open, play/next/previous do nothing, because a media key would control that app.

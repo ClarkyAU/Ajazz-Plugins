@@ -3,8 +3,8 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows what is playing on your PC: album art, title and artist, time, a progress bar and media buttons. It reads Windows' own media controls, so it works with Spotify, Apple Music and other player apps that show in the Windows volume popup. Web browsers and chat apps are ignored. **No sign-in and nothing to install.**
 
 - **Plugin ID:** `com.clarkyau.nowplaying`
-- **Version:** 2.1.1 (24 Dec 2026)
-- **Needs:** Windows 10 or newer and the Ajazz software 3.10.188.226 or newer. It runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
+- **Version:** 2.2.0 (24 Dec 2026)
+- **Needs:** Windows 10 or newer and the Ajazz software 3.10.188.226 or newer. It runs on the Node 20 inside the Ajazz software, plus a small helper program (`media.exe`, not signed). If your antivirus blocks that, the plugin uses the PowerShell that comes with Windows instead.
 
 The plugin only reads what is playing and sends play/pause, next, previous, volume and mute presses. It also asks GitHub once a day whether there is a newer version; it sends nothing about you or your music.
 
@@ -36,7 +36,7 @@ Example layout:
 
 ## Install
 
-Use the **build zip** in `releases/` (`com.clarkyau.nowplaying-2.1.1.zip`).
+Use the **build zip** in `releases/` (`com.clarkyau.nowplaying-2.2.0.zip`).
 
 1. Extract the zip (right-click, Extract All).
 2. Double-click `install.bat`. It closes the Ajazz software, installs the plugin and starts the software again.
@@ -63,4 +63,4 @@ Only your hardware can confirm:
 
 ## Source
 
-`source/` has the full source, build and package scripts, the fake host and the tests. To build: `npm install`, then `npm run build`; `npm test` builds and runs the tests; `npm run package` makes the two zips. The built `index.js` and `node_modules` are not committed.
+`source/` has the full source, build and package scripts, the fake host and the tests. To build: `npm install`, then `npm run build`; `npm test` builds and runs the tests; `npm run package` makes the two zips. The built `index.js`, `media.exe` and `node_modules` are not committed.

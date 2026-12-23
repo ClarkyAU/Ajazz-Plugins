@@ -180,12 +180,38 @@ async function mediaChecks() {
   await new Promise((r) => setTimeout(r, 2700));
   check(flipped === 'paused' && m.state.status === 'playing', 'the play/pause icon goes back when the player ignores the press');
 
-  const ps = fs.readFileSync(path.join(ROOT, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin/media.ps1'), 'utf8');
-  const ignored = new RegExp(/\$ignoredApps = '([^']+)'/.exec(ps)[1], 'i');
+  const HELPERS = path.join(ROOT, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin');
+  const ignored = new RegExp(fs.readFileSync(path.join(HELPERS, 'ignored-apps.txt'), 'utf8').trim(), 'i');
   const browsers = ['F0DC299D809B9700', '308046B0AF4A39CB', 'Chrome', 'MSEdge', 'Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App', 'firefox.exe', 'Brave', 'OperaStable', 'OperaGXStable', 'Vivaldi.X1', 'Zen', 'zen.exe', 'Arc', 'TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc', 'Thorium.A1', 'Comet', 'Helium'];
   const players = ['OperaPlayer', 'Soundarc.exe', 'Spotify.exe', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App', 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic', 'foobar2000.exe', 'vlc.exe', 'MusicBee.exe', 'TIDAL.exe', 'com.squirrel.Deezer.Deezer'];
   check(browsers.every((a) => ignored.test(a)), 'browsers are ignored');
   check(players.every((a) => !ignored.test(a)), 'player apps are not ignored');
+
+  if (process.platform === 'win32') {
+    // each helper says what is playing (or that nothing is) and stops with the plugin
+    const { spawn } = require('child_process');
+    const say = (cmd, args) => new Promise((done) => {
+      const p = spawn(cmd, args, { windowsHide: true }); let out = '';
+      const late = setTimeout(() => p.kill(), 15000);
+      p.stdout.on('data', (d) => { out += d; if (/"state"/.test(out)) p.stdin.end(); });
+      p.on('error', () => {}).on('exit', (code) => { clearTimeout(late); done(code === 0 && ['title', 'status', 'duration'].every((k) => k in JSON.parse(out.split('\n')[0]))); });
+    });
+    const [exe, script] = await Promise.all([say(path.join(HELPERS, 'media.exe'), []),
+      say('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HELPERS, 'media.ps1')])]);
+    check(exe, 'media.exe reports the player and stops with the plugin');
+    check(script, 'media.ps1 (the fallback) does too');
+    // a media.exe that quits at once, and one that cannot start at all
+    for (const [what, make] of [['quits at once', (f) => fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'where.exe'), f)], ['cannot start', (f) => fs.writeFileSync(f, 'not a program')]]) {
+      const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'np-helper-'));
+      make(path.join(dir, 'media.exe'));
+      fs.writeFileSync(path.join(dir, 'media.ps1'), `'{"type":"state","status":"paused","title":"from the script"}'; $null = [Console]::In.ReadLine()`);
+      const h = new Media({ dir, log: () => {} });
+      await new Promise((r) => { h.on('state', r); setTimeout(r, 12000); h.start(); });
+      check(h.state.title === 'from the script', `when media.exe ${what}, media.ps1 takes over`);
+      const gone = new Promise((r) => (h.proc ? h.proc.on('exit', r) : r())); h.stop(); await gone;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
   check(!LOOK_KEYS.includes('time') && !LOOK_KEYS.includes('press'), '"Use on all keys" copies looks only, not time left / played or what pressing does');
   check(sameSettings({ b: 1, a: 2 }, { a: 2, b: 1 }) && !sameSettings({ a: 2 }, { a: 2, b: 1 }) && !sameSettings(undefined, { a: 1 }), 'settings are compared without minding their order');
   m = mk();

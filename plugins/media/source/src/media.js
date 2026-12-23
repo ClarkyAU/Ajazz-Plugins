@@ -1,7 +1,9 @@
 'use strict';
-// Runs media.ps1 (built-in Windows PowerShell) and keeps the current track:
+// Runs the Windows helper (media.exe, or media.ps1 where that cannot run) and
+// keeps the current track:
 // title, artist, album, player, play state, position/length and album art.
 
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const EventEmitter = require('events');
@@ -15,6 +17,7 @@ class Media extends EventEmitter {
     this.dir = dir;
     this.log = log;
     this.proc = null;
+    this.useScript = false; // media.exe did not work here (an antivirus, say): use media.ps1
     this.buffer = '';
     this.restartDelay = 2000;
     this.restartTimer = null;
@@ -30,18 +33,26 @@ class Media extends EventEmitter {
   start() {
     clearTimeout(this.restartTimer);
     this.restartTimer = null;
-    let cmd = 'powershell.exe';
-    let args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(this.dir, 'media.ps1')];
+    const exe = path.join(this.dir, 'media.exe');
+    const native = !this.useScript && fs.existsSync(exe);
+    let cmd = native ? exe : 'powershell.exe';
+    let args = native ? [] : ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(this.dir, 'media.ps1')];
     if (process.env.NOWPLAYING_FAKE_HELPER) { // tests: a pretend media source
       cmd = process.execPath;
       args = [process.env.NOWPLAYING_FAKE_HELPER];
     }
     const startedAt = Date.now();
-    const proc = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let worked = false; // it has told us what is playing
+    let proc;
+    try { proc = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) {
+      this.log('media helper error: ' + e.message);
+      if (native) { this.useScript = true; this.start(); } else this.restartTimer = setTimeout(() => this.start(), 30000);
+      return;
+    }
     this.proc = proc;
     this.buffer = '';
     proc.stdout.setEncoding('utf8');
-    proc.stdout.on('data', (chunk) => this.onData(chunk));
+    proc.stdout.on('data', (chunk) => { worked = worked || chunk.includes('"state"'); this.onData(chunk); });
     proc.stderr.setEncoding('utf8');
     proc.stderr.on('data', (chunk) => this.log('helper stderr: ' + chunk.trim().slice(0, 400)));
     proc.stdin.on('error', () => {});
@@ -50,7 +61,14 @@ class Media extends EventEmitter {
       if (ended) return;
       ended = true;
       if (this.proc === proc) this.proc = null;
+      clearTimeout(silent);
       if (this.stopping) return;
+      if (native && !worked) {
+        this.log(`media.exe does not run on this PC (code ${code}), using media.ps1 instead`);
+        this.useScript = true;
+        this.start();
+        return;
+      }
       this.restartDelay = Date.now() - startedAt > 60000 ? 2000 : Math.min(this.restartDelay * 2, 30000);
       this.log(`media helper stopped (code ${code}), restarting in ${this.restartDelay / 1000}s`);
       this.restartTimer = setTimeout(() => this.start(), this.restartDelay);
@@ -60,7 +78,9 @@ class Media extends EventEmitter {
       this.log('media helper error: ' + e.message);
       if (proc.pid === undefined) onEnd('not started'); // never ran, so no exit event
     });
-    this.log('media helper started');
+    // An antivirus can also hold a program back without stopping it.
+    const silent = native ? setTimeout(() => { if (!worked) proc.kill(); }, 20000) : null;
+    this.log(`media helper started (${path.basename(native ? exe : args[args.length - 1])})`);
   }
 
   onData(chunk) {

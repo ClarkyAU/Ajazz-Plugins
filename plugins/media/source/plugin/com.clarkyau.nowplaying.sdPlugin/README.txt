@@ -4,7 +4,7 @@ Plugin ID: com.clarkyau.nowplaying   Author: clarkyau
 Album art, track title, artist, album, player, time and a progress bar on your
 keys, plus media buttons. Works with Spotify, Apple Music and other player
 apps that show in the Windows volume popup. No sign-in needed. Web browsers and
-chat apps are ignored (the list is $ignoredApps in plugin\media.ps1).
+chat apps are ignored (the list is plugin\ignored-apps.txt).
 
 INSTALL
 1. Extract the zip (right-click > Extract All).
