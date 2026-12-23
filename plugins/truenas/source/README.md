@@ -29,6 +29,9 @@ Keys of the same kind next to each other join into one display. Each key has a
 - **Alerts**: first key counts the alerts, the rest show one alert each, worst first.
 - **App**: *Automatic* keys fill in with your apps (running ones first).
 
+*Automatic* app keys keep their app while one is starting or stopping, then sort again
+about 10 seconds later.
+
 Pick a specific **Shows** value on any key to override it, even inside a group.
 Neighbouring keys set to *Graph* share one graph. The ~1 mm gap between keys is
 allowed for, so graphs line up across keys. Main keys and the side screen never join.
@@ -38,8 +41,11 @@ Untick **Join with neighbouring keys** to keep a key on its own.
 Each key's settings only show what applies to it: *Shows* plus the port and speed
 units (Network), pool (Storage), °C/°F (System) or app (App).
 
-The **Setup** key holds the connection (address, API key, *Allow self-signed
-certificate*, a status line and Retry). You only need one Setup key; every TrueNAS key uses it.
+The **Setup** key holds the connection (address, API key, username, *Allow self-signed
+certificate*, a status line and Retry). The username is the TrueNAS user the API key belongs
+to; it is optional until TrueNAS 28, which removes the login that works without one.
+*Allow self-signed certificate* is off for new setups. Only tick it for your own NAS on a
+network you trust: with it on, the plugin cannot tell a device posing as your NAS from the real one. You only need one Setup key; every TrueNAS key uses it.
 
 ## Install / remove
 From the build zip: unzip, double-click **install.bat** (closes the Stream Dock software,
@@ -54,7 +60,10 @@ The plugin writes `plugin.log` in its folder:
 | Key says | Meaning |
 |---|---|
 | Add the Setup key / Finish the Setup key | Add the Setup key and enter the address and API key there |
-| API key rejected / revoked | Make a new key in TrueNAS and paste it in |
+| API key rejected / revoked / expired | Make a new key in TrueNAS and paste it in |
+| Login rejected | The username and API key don't belong together, or the key is wrong |
+| Add your username | This TrueNAS version needs the username too; fill it in on the Setup key |
+| TrueNAS not ready / stopped answering | The NAS is starting up or hung; the plugin keeps retrying by itself |
 | Certificate not trusted | Tick *Allow self-signed certificate* |
 | Connection refused / Can't reach TrueNAS | Check the address; the NAS must be reachable from this PC |
 | Needs TrueNAS 25.04+ | Older versions don't have the new API |
@@ -85,7 +94,7 @@ pi/index.html      the settings panel
 assets/            manifest, names, PNG icons (made by scripts/make-icons.js)
 installer/         install.bat, uninstall.bat, installer.ps1 (built-in PowerShell only)
 scripts/           build.js, package.js, make-icons.js, zip.js
-test/              fake-host.js, fake-truenas.js, run-tests.js, fonts.js
+test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, fonts.js
 ```
 
 ### Ajazz software rules this code follows
@@ -99,5 +108,5 @@ test/              fake-host.js, fake-truenas.js, run-tests.js, fonts.js
 - Manifest and settings-panel changes need a restart of the Stream Dock software.
 
 ### TrueNAS API used
-`auth.login_with_api_key`, `core.subscribe` → `reporting.realtime` (CPU, memory,
-interfaces, ZFS), `system.info`, `pool.query`, `alert.list`, `app.query`, `app.start`, `app.stop`.
+`auth.login_with_api_key` (or `auth.login_ex` when a username is set; the old one is removed in v28), `core.subscribe` → `reporting.realtime` (CPU, memory,
+interfaces, ZFS), `system.info`, `interface.query`, `pool.query`, `pool.dataset.query` (usable space), `alert.list`, `app.query`, `app.start`, `app.stop`, `core.get_jobs`.

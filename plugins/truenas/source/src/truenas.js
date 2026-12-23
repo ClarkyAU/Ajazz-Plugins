@@ -6,6 +6,10 @@ const WebSocket = require('ws');
 const { EventEmitter } = require('events');
 
 const HISTORY = 60; // samples kept for graphs (~2 min at 2 s)
+const SILENT_MS = 30000; // no message at all for this long: the connection is dead (polls run every 5 s)
+const LIVE_STALE_MS = 30000; // live stats normally arrive every 2 s
+const APP_JOB_MS = 180000; // longest wait for an app to start or stop
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function normalizeHost(input) {
   let h = String(input || '').trim();
@@ -18,7 +22,7 @@ class TrueNAS extends EventEmitter {
   constructor(log) {
     super();
     this.log = log;
-    this.cfg = { host: '', apiKey: '', allowSelfSigned: true };
+    this.cfg = { host: '', apiKey: '', username: '', allowSelfSigned: true };
     this.ws = null;
     this.nextId = 1;
     this.pending = new Map();
@@ -36,7 +40,7 @@ class TrueNAS extends EventEmitter {
       info: null,
       cpu: null, cpuTemp: null, cores: [],
       mem: null, arc: null,
-      ifaces: {}, ifaceNames: [],
+      ifaces: {}, ifaceNames: [], ifaceTypes: {}, mainIfaces: [],
       pools: [], alerts: [], apps: [],
       hist: { cpu: [], ram: [], temp: [], down: {}, up: {} },
       lastRealtime: 0,
@@ -48,9 +52,11 @@ class TrueNAS extends EventEmitter {
     const next = {
       host: normalizeHost(cfg.host),
       apiKey: String(cfg.apiKey || '').trim(),
+      username: String(cfg.username || '').trim(),
       allowSelfSigned: cfg.allowSelfSigned !== false,
     };
     const same = next.host === this.cfg.host && next.apiKey === this.cfg.apiKey &&
+      next.username === this.cfg.username &&
       next.allowSelfSigned === this.cfg.allowSelfSigned;
     this.cfg = next;
     if (same && (this.status === 'connected' || this.status === 'connecting')) return;
@@ -84,7 +90,7 @@ class TrueNAS extends EventEmitter {
     clearTimeout(this.reconnectTimer);
     this.timers.forEach(clearInterval);
     this.timers = [];
-    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error('Disconnected')); }
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(transportError('Disconnected')); }
     this.pending.clear();
     if (this.ws) {
       try { this.ws.removeAllListeners(); this.ws.on('error', () => {}); this.ws.terminate(); } catch (_) {}
@@ -133,7 +139,7 @@ class TrueNAS extends EventEmitter {
     });
     ws.on('close', () => {
       if (gen !== this.gen) return;
-      for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error('Disconnected')); }
+      for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(transportError('Disconnected')); }
       this.pending.clear();
       this.timers.forEach(clearInterval);
       this.timers = [];
@@ -146,11 +152,11 @@ class TrueNAS extends EventEmitter {
 
   call(method, params = [], timeoutMs = 20000) {
     return new Promise((resolve, reject) => {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return reject(new Error('Not connected'));
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return reject(transportError('Not connected'));
       const id = this.nextId++;
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`Timed out: ${method}`));
+        reject(transportError(`Timed out: ${method}`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer, method });
       this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
@@ -158,6 +164,7 @@ class TrueNAS extends EventEmitter {
   }
 
   onMessage(buf) {
+    this.lastMessageAt = Date.now();
     let msg;
     try { msg = JSON.parse(buf.toString()); } catch (_) { return; }
     if (msg.id != null && this.pending.has(msg.id)) {
@@ -182,37 +189,96 @@ class TrueNAS extends EventEmitter {
   }
 
   async onOpen(gen) {
+    let refused = null; // why TrueNAS turned the login down, if it did
     try {
-      const ok = await this.call('auth.login_with_api_key', [this.cfg.apiKey]);
-      if (gen !== this.gen) return;
-      if (!ok) {
-        this.setStatus('auth', 'API key rejected');
-        try { this.ws.close(); } catch (_) {}
-        return;
-      }
+      refused = await this.login();
     } catch (e) {
       if (gen !== this.gen) return;
       this.log.error('Login failed:', e.message);
-      this.setStatus('auth', /revoked|expired/i.test(e.message) ? 'API key revoked' : 'API key rejected');
+      refused = loginRefusal(e);
+      if (!refused) {
+        // No real answer about the key (e.g. the NAS is still starting): try again later.
+        this.lastError = 'TrueNAS not ready';
+        this.dropConnection();
+        return;
+      }
+    }
+    if (gen !== this.gen) return;
+    if (refused) {
+      this.setStatus('auth', refused);
       try { this.ws.close(); } catch (_) {}
       return;
     }
     this.retryMs = 2000;
+    this.lastError = null;
+    // Anything kept from an earlier connection is out of date until it is loaded again.
+    Object.assign(this.data, { lastRealtime: 0, poolsLoaded: false, alertsLoaded: false, appsLoaded: false });
     this.setStatus('connected', 'Connected');
+    await this.refreshIfaceTypes(5000).catch((e) => this.log.warn('Port types unavailable:', e.message));
+    if (gen !== this.gen || this.status !== 'connected') return;
+    await this.subscribeLive();
+    if (gen !== this.gen || this.status !== 'connected') return;
+    this.timers.push(setInterval(() => { if (gen === this.gen) this.checkAlive(); }, 5000));
+    const poll = (fn, ms) => {
+      let busy = false; // never pile up requests on a slow NAS
+      const run = () => {
+        if (gen !== this.gen || busy) return;
+        busy = true;
+        fn().catch((e) => this.log.warn(e.message)).finally(() => { busy = false; });
+      };
+      run();
+      this.timers.push(setInterval(run, ms));
+    };
+    poll(() => this.refreshInfo(), 60000);
+    poll(() => this.refreshIfaceTypes(), 60000);
+    poll(() => this.refreshPools(), 15000);
+    poll(() => this.refreshAlerts(), 10000);
+    poll(() => this.refreshApps(), 5000);
+  }
+
+  // Returns null when logged in, or a short reason when TrueNAS turned the key down.
+  // auth.login_with_api_key goes away in TrueNAS 28; its replacement needs the username.
+  async login() {
+    const { apiKey, username } = this.cfg;
+    if (!username) return (await this.call('auth.login_with_api_key', [apiKey])) ? null : 'API key rejected';
+    const res = await this.call('auth.login_ex', [{ mechanism: 'API_KEY_PLAIN', username, api_key: apiKey }]);
+    const type = res && res.response_type;
+    if (type === 'SUCCESS') return null;
+    return type === 'EXPIRED' ? 'API key expired' : 'Login rejected';
+  }
+
+  // Close a connection that is no use; the 'close' handler shows the error and retries.
+  dropConnection() {
+    try { this.ws.terminate(); } catch (_) {}
+  }
+
+  async subscribeLive() {
+    this.liveAskedAt = Date.now();
     try {
       await this.call('core.subscribe', ['reporting.realtime']);
     } catch (e) {
       this.log.warn('Live stats unavailable:', e.message);
     }
-    const poll = (fn, ms) => {
-      const run = () => { if (gen === this.gen) fn().catch((e) => this.log.warn(e.message)); };
-      run();
-      this.timers.push(setInterval(run, ms));
-    };
-    poll(() => this.refreshInfo(), 60000);
-    poll(() => this.refreshPools(), 15000);
-    poll(() => this.refreshAlerts(), 10000);
-    poll(() => this.refreshApps(), 5000);
+  }
+
+  // Old numbers must not look live.
+  checkAlive() {
+    const now = Date.now();
+    if (now - this.lastMessageAt > SILENT_MS) {
+      this.log.warn('TrueNAS stopped answering; reconnecting');
+      this.lastError = 'TrueNAS stopped answering';
+      this.dropConnection();
+    } else if (now - Math.max(this.data.lastRealtime, this.liveAskedAt || 0) > LIVE_STALE_MS) {
+      this.log.warn('Live stats stopped; asking for them again');
+      this.data.lastRealtime = 0;
+      this.changed();
+      this.subscribeLive();
+    }
+  }
+
+  async refreshIfaceTypes(timeoutMs) {
+    const list = await this.call('interface.query', [], timeoutMs);
+    this.data.ifaceTypes = Object.fromEntries((list || []).map((i) => [i.name, i.type]));
   }
 
   async refreshInfo() {
@@ -224,6 +290,7 @@ class TrueNAS extends EventEmitter {
 
   async refreshPools() {
     const pools = await this.call('pool.query');
+    const usable = await this.usableSpace((pools || []).map((p) => p.name));
     this.data.pools = (pools || []).map((p) => ({
       name: p.name,
       status: p.status,
@@ -232,10 +299,29 @@ class TrueNAS extends EventEmitter {
       size: Number(p.size) || 0,
       allocated: Number(p.allocated) || 0,
       free: Number(p.free) || 0,
+      ...usable[p.name],
       scan: p.scan ? { state: p.scan.state, function: p.scan.function, percentage: p.scan.percentage } : null,
     })).sort((a, b) => (a.healthy - b.healthy) || (b.size - a.size) || a.name.localeCompare(b.name));
     this.data.poolsLoaded = true;
     this.changed();
+  }
+
+  // pool.query counts raw disk space, parity included. The pool's top dataset gives the
+  // space that can really be used, which is what the TrueNAS storage page shows.
+  async usableSpace(names) {
+    const out = {};
+    if (!names.length) return out;
+    try {
+      const sets = await this.call('pool.dataset.query', [[['id', 'in', names]], { extra: { retrieve_children: false, properties: ['used', 'available'] } }]);
+      for (const s of sets || []) {
+        const used = num(s.used?.parsed), free = num(s.available?.parsed);
+        if (used != null && free != null && used + free > 0) out[s.id] = { size: used + free, allocated: used, free };
+      }
+    } catch (e) {
+      if (!this.usableWarned) this.log.warn('Usable space unavailable, showing raw pool space:', e.message);
+      this.usableWarned = true;
+    }
+    return out;
   }
 
   async refreshAlerts() {
@@ -247,7 +333,7 @@ class TrueNAS extends EventEmitter {
         id: a.uuid || a.id,
         level: String(a.level || 'INFO').toUpperCase(),
         rank: rank[String(a.level || 'INFO').toUpperCase()] || 1,
-        text: String(a.formatted || a.text || a.klass || 'Alert').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(),
+        text: plainText(a.formatted || a.text || a.klass || 'Alert'),
         klass: a.klass,
       }))
       .sort((a, b) => b.rank - a.rank);
@@ -303,11 +389,15 @@ class TrueNAS extends EventEmitter {
         };
       }
       d.ifaceNames = Object.keys(d.ifaces).sort();
+      // Bridges, VLANs and bonds carry the same traffic as the real ports under them,
+      // so "All ports" adds up the real ports only (or everything if none are known).
+      const real = d.ifaceNames.filter((n) => d.ifaceTypes[n] === 'PHYSICAL');
+      d.mainIfaces = real.length ? real : d.ifaceNames;
       const all = { rx: 0, tx: 0 };
       for (const [name, v] of Object.entries(d.ifaces)) {
         push(d.hist.down, name, v.rx);
         push(d.hist.up, name, v.tx);
-        all.rx += v.rx; all.tx += v.tx;
+        if (d.mainIfaces.includes(name)) { all.rx += v.rx; all.tx += v.tx; }
       }
       push(d.hist.down, '*', all.rx);
       push(d.hist.up, '*', all.tx);
@@ -324,8 +414,49 @@ class TrueNAS extends EventEmitter {
     this.emit('update');
   }
 
-  async startApp(name) { return this.call('app.start', [name], 30000); }
-  async stopApp(name) { return this.call('app.stop', [name], 30000); }
+  async startApp(name) { return this.runAppJob('app.start', name); }
+  async stopApp(name) { return this.runAppJob('app.stop', name); }
+
+  // Resolves once the app has started/stopped and rejects if TrueNAS says it failed.
+  // Starting and stopping are jobs: TrueNAS answers either when the job is done, or at
+  // once with the job's number, which then has to be followed.
+  async runAppJob(method, name) {
+    const end = Date.now() + APP_JOB_MS;
+    const id = await this.call(method, [name], APP_JOB_MS);
+    if (typeof id !== 'number') return;
+    while (Date.now() < end) {
+      await wait(1000);
+      const job = ((await this.call('core.get_jobs', [[['id', '=', id]]])) || [])[0];
+      if (!job || job.state === 'SUCCESS') return;
+      if (job.state === 'FAILED' || job.state === 'ABORTED') throw new Error(job.error || `Job ${job.state.toLowerCase()}`);
+    }
+    throw transportError(`Timed out: ${method}`);
+  }
+}
+
+// The connection failed, so it is not known what TrueNAS would have said.
+function transportError(message) { return Object.assign(new Error(message), { transport: true }); }
+
+// Did TrueNAS turn the login down for good (returns the text to show), or could it just not answer now (null)?
+function loginRefusal(e) {
+  if (e.transport) return null;
+  if (e.code === -32601) return 'Add your username'; // the username-less login no longer exists
+  if (/revoked/i.test(e.message)) return 'API key revoked';
+  if (/expired/i.test(e.message)) return 'API key expired';
+  if (/EACCES|EPERM|ENOTAUTHENTICATED|EINVAL/.test(e.errname || '') || /invalid|not authori[sz]ed|denied/i.test(e.message)) return 'API key rejected';
+  return null;
+}
+
+// Alert texts are HTML: drop the tags, then turn codes such as &quot; back into characters.
+function plainText(html) {
+  const named = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&' };
+  return String(html).replace(/<[^>]+>/g, '')
+    .replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(quot|apos|lt|gt|nbsp|amp));/gi, (all, hex, dec, name) => {
+      if (name) return named[name.toLowerCase()];
+      const n = hex ? parseInt(hex, 16) : Number(dec);
+      return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : all;
+    })
+    .replace(/\s+/g, ' ').trim();
 }
 
 function num(v) {
@@ -336,4 +467,4 @@ function num(v) {
 function pushArr(arr, v) { arr.push(v); if (arr.length > HISTORY) arr.shift(); }
 function push(map, key, v) { (map[key] = map[key] || []); pushArr(map[key], v); }
 
-module.exports = { TrueNAS, normalizeHost };
+module.exports = { TrueNAS, normalizeHost, plainText };

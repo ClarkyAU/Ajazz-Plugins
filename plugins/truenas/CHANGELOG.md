@@ -2,6 +2,20 @@
 
 Newest first.
 
+## 1.2.1 - 2026-12-22
+
+- Fixed: an Automatic app key could stop the wrong app if the app list re-sorted between the two presses. "Stop?" now belongs to the app, not the key. Automatic keys keep their app while one is starting or stopping, and sort again about 10 seconds later.
+- Fixed: a NAS that didn't answer the login (for example while starting up) was reported as "API key rejected" and never retried. It now says "TrueNAS not ready" and keeps trying.
+- Fixed: if the NAS stopped answering, old numbers stayed on the keys as if they were live. After about 30 seconds the plugin now reconnects, or asks for the live stats again.
+- Apps that fail to start or stop now show "Failed".
+- Storage shows usable space instead of raw disk space, which counts RAIDZ parity.
+- "All ports" adds up the physical ports only, so bridge and VLAN traffic isn't counted twice.
+- Alert texts no longer show codes such as `&quot;`.
+- Settings panel: pasted text is saved at once, and closing the panel saves what was typed.
+- New optional **Username** on the Setup key. With it the plugin uses `auth.login_ex`; the old login is removed in TrueNAS 28.
+- "Allow self-signed certificate" is now off for new setups, with a hint when it's needed. Existing setups keep working as they are.
+- Tests: 50. The 15 new ones are in `test/regression-tests.js`.
+
 ## 1.2.0 - 2026-10-18
 
 - Renamed the plugin ID from `com.homelab.truenas` to `com.clarkyau.truenas`, to match the author's other plugins. Author is now clarkyau.

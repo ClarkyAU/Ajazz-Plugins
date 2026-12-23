@@ -3,6 +3,7 @@
 _Copy of the Project note `claude/truenas-plugin.md`, taken 2026-11-13. The Project note is the live one._
 
 Status 2026-10-18: v1.2.0 installed and working on the user's deck (log: imported settings, connected, 14 keys on the "Truenas" page). User: "This is perfect".
+Status 2026-12-22: v1.2.1 installed on the user's PC (log: connected to the real NAS, 14 keys, no warnings).
 Workspace source: /home/claude/truenas (npm run build / npm test / npm run package).
 
 ## What it does
@@ -24,7 +25,15 @@ Live TrueNAS 25.04+ (Community Edition) stats on the AKP153E. Keys: Setup, Syste
 - v1.0: text 13-17 px unreadable on the keys.
 - v1.2: ID renamed com.homelab.truenas -> com.clarkyau.truenas. Keys moved by text-replacing UUIDs in the page manifest (backup manifest.json.before-rename). Address + API key moved by a one-off helper in the old folder (tools/migrate-from-homelab/helper.js) writing import-settings.json; the new plugin imports and deletes it. Confirmed on hardware 2026-10-18. Old folder later removed.
 
+- v1.2.1: "Stop?" and progress were stored per key, so an Automatic key could act on a different app after a re-sort. "Stop?" is now stored per key and app, progress per app.
+- v1.2.1: only a real refusal counts as a bad key; timeouts and other login errors are retried.
+- v1.2.1: app.start/app.stop are jobs. TrueNAS answers either with a job number (then follow core.get_jobs) or only when the job is done; both are handled.
+- v1.2.1: pool.query sizes are raw. Usable space comes from the pool's top dataset (pool.dataset.query, used + available).
+- v1.2.1: self-signed certificates went from on to off by default, for new setups only. A missing setting still means on, because older setups may never have saved it.
+
 ## Known gaps / needs hardware
+- v1.2.1: starting and stopping apps, and login with a username, are only tested against the fake TrueNAS.
+- With self-signed certificates allowed, a device posing as the NAS could still get the API key (the certificate is not remembered).
 - App icon pictures (PNG inside SVG) not explicitly confirmed on the keys.
 - Key images are SVG data URLs (made before the PNG-via-resvg rule); works on hardware but differs from the template.
 - Only tested against a fake TrueNAS and the user's NAS; other versions (25.10+) only checked against the source.

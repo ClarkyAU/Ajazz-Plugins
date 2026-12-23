@@ -74,7 +74,9 @@ function scenarioData(name, iconBase) {
   };
 }
 
-function start({ port = 8443, iconPort = 8480, scenario = 'healthy', interval = 1000, log = () => {} } = {}) {
+function start({ port = 8443, iconPort = 8480, scenario = 'healthy', interval = 1000, log = () => {}, faults = {} } = {}) {
+  // faults (may be changed while running): silent, noLive, noOldLogin, loginError, failJobs, jobReplyWhenDone, usable, extraIfaces, noDatasets
+  const jobs = new Map();
   const iconBase = `http://127.0.0.1:${iconPort}`;
   const data = scenarioData(scenario, iconBase);
   const pems = selfsigned.generate([{ name: 'commonName', value: 'truenas.local' }], { days: 30, keySize: 2048 });
@@ -93,25 +95,45 @@ function start({ port = 8443, iconPort = 8480, scenario = 'healthy', interval = 
       const msg = JSON.parse(buf.toString());
       calls.push(msg.method);
       log(`<- ${msg.method}`);
+      if (faults.silent) return;
       const reply = (result) => ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }));
-      const error = (reason, code = -32001) => ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code, message: 'Method call error', data: { reason, errname: 'EACCES' } } }));
+      const error = (reason, code = -32001, errname = 'EACCES') => ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code, message: 'Method call error', data: { reason, errname } } }));
+      if (/^auth\.login/.test(msg.method) && faults.loginError) return error(faults.loginError, -32001, 'EBUSY');
+      if (msg.method === 'auth.login_with_api_key' && faults.noOldLogin) return error('Method does not exist', -32601);
+      if (msg.method === 'auth.login_ex') {
+        const p = msg.params[0];
+        authed = p.mechanism === 'API_KEY_PLAIN' && p.username === 'admin' && p.api_key === API_KEY;
+        return reply({ response_type: authed ? 'SUCCESS' : 'AUTH_ERR' });
+      }
       if (msg.method === 'auth.login_with_api_key') { authed = msg.params[0] === API_KEY; return reply(authed); }
       if (!authed) return error('Not authenticated');
       switch (msg.method) {
         case 'core.subscribe':
-          sub = setInterval(() => ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'collection_update', params: { msg: 'added', collection: 'reporting.realtime', fields: realtime(data, t++) } })), interval);
+          clearInterval(sub);
+          sub = setInterval(() => !faults.silent && !faults.noLive && ws.send(JSON.stringify({ jsonrpc: '2.0', method: 'collection_update', params: { msg: 'added', collection: 'reporting.realtime', fields: realtime(data, t++, faults.extraIfaces) } })), interval);
           return reply('sub-1');
         case 'system.info': return reply({ ...data.info });
         case 'pool.query': return reply(data.pools);
+        case 'pool.dataset.query':
+          if (faults.noDatasets) return error('Not authorized');
+          return reply(data.pools.map((p) => ({ id: p.name, used: { parsed: faults.usable ? faults.usable[p.name].used : p.allocated }, available: { parsed: faults.usable ? faults.usable[p.name].free : p.free } })));
+        case 'interface.query': return reply([{ name: 'enp3s0', type: 'PHYSICAL' }, { name: 'enp4s0', type: 'PHYSICAL' }, { name: 'br0', type: 'BRIDGE' }]);
+        case 'core.get_jobs': return reply([{ id: msg.params[0][0][2], ...jobs.get(msg.params[0][0][2]) }]);
         case 'alert.list': return reply(data.alerts);
         case 'app.query': return reply(data.apps);
         case 'app.start':
         case 'app.stop': {
           const a = data.apps.find((x) => x.name === msg.params[0]);
           if (!a) return error('App not found');
+          const before = a.state, id = 42 + jobs.size;
           a.state = msg.method === 'app.start' ? 'DEPLOYING' : 'STOPPING';
-          setTimeout(() => { a.state = msg.method === 'app.start' ? 'RUNNING' : 'STOPPED'; }, 1500);
-          return reply(42);
+          jobs.set(id, { state: 'RUNNING', error: null });
+          setTimeout(() => {
+            a.state = faults.failJobs ? before : msg.method === 'app.start' ? 'RUNNING' : 'STOPPED';
+            jobs.set(id, faults.failJobs ? { state: 'FAILED', error: 'image not found' } : { state: 'SUCCESS', error: null });
+            if (faults.jobReplyWhenDone) { if (faults.failJobs) error('image not found', -32001, 'EFAULT'); else reply(null); }
+          }, 1500);
+          return faults.jobReplyWhenDone ? undefined : reply(id);
         }
         default: return ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method does not exist' } }));
       }
@@ -124,13 +146,13 @@ function start({ port = 8443, iconPort = 8480, scenario = 'healthy', interval = 
   });
   return new Promise((resolve) => {
     server.listen(port, '127.0.0.1', () => iconServer.listen(iconPort, '127.0.0.1', () => resolve({
-      data, calls, apiKey: API_KEY,
+      data, calls, faults, apiKey: API_KEY,
       close: () => { wss.clients.forEach((c) => c.terminate()); server.close(); iconServer.close(); },
     })));
   });
 }
 
-function realtime(data, t) {
+function realtime(data, t, extraIfaces) {
   const wave = (p, a) => Math.sin(t / p) * a;
   const cpu = Math.max(1, Math.min(99, data.cpuBase + wave(3, 9) + wave(1.3, 4)));
   const cores = {};
@@ -144,6 +166,7 @@ function realtime(data, t) {
     interfaces: {
       enp3s0: { link_state: 'LINK_STATE_UP', speed: 2500, received_bytes_rate: (60 + wave(2, 30)) * 1e6 * burst + 4e5, sent_bytes_rate: (9 + wave(3, 5)) * 1e6 * burst + 1e5 },
       enp4s0: { link_state: 'LINK_STATE_DOWN', speed: 0, received_bytes_rate: 0, sent_bytes_rate: 0 },
+      ...extraIfaces,
     },
     disks: {}, pools: {},
   };

@@ -45,7 +45,10 @@
     <div class="status"><span class="dot" id="dot"></span><span class="txt" id="statusText">Not set up yet</span><button id="reconnect">Retry</button></div>
     <div class="row"><label>Address</label><div class="grow"><input type="text" id="host" placeholder="e.g. 192.168.1.20 or truenas.local" spellcheck="false" /></div></div>
     <div class="row"><label>API key</label><div class="grow pw"><input type="password" id="apiKey" placeholder="Paste your API key" spellcheck="false" autocomplete="off" /><button id="show">Show</button></div></div>
+    <div class="row"><label>Username</label><div class="grow"><input type="text" id="username" placeholder="Optional before TrueNAS 28" spellcheck="false" autocomplete="off" /></div></div>
     <label class="check"><input type="checkbox" id="allowSelfSigned" /> Allow self-signed certificate</label>
+    <div class="hint hidden" id="certHint"><b>Certificate not trusted.</b> A new TrueNAS uses a certificate it made itself. If the address above is your own NAS on your own network, tick <b>Allow self-signed certificate</b>.</div>
+    <div class="hint"><b>Username</b> is the TrueNAS user the API key belongs to.</div>
     <div class="hint">All TrueNAS keys use this connection. You only need one Setup key; it shows whether the NAS is connected, and <b>pressing</b> it opens the TrueNAS web page.</div>
     <details>
       <summary>How do I get an API key?</summary>
@@ -120,7 +123,9 @@
     toPlugin({ type: 'global', settings: globals });
   }
   var timer = null;
-  function saveGlobalsSoon() { clearTimeout(timer); timer = setTimeout(saveGlobals, 600); }
+  function saveGlobalsSoon() { clearTimeout(timer); timer = setTimeout(flushGlobals, 600); }
+  // Save waiting edits right away, e.g. because the panel is closing.
+  function flushGlobals() { if (timer === null) return; clearTimeout(timer); timer = null; saveGlobals(); }
 
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function fill(sel, items, value, firstLabel) {
@@ -165,6 +170,7 @@
   function showGlobals() {
     if (document.activeElement !== $('host')) $('host').value = globals.host || '';
     if (document.activeElement !== $('apiKey')) $('apiKey').value = globals.apiKey || '';
+    if (document.activeElement !== $('username')) $('username').value = globals.username || '';
     $('allowSelfSigned').checked = globals.allowSelfSigned !== false;
   }
 
@@ -175,11 +181,20 @@
     if (st.status === 'connected') t = 'Connected' + (st.hostname ? ' to ' + st.hostname : '') + (st.version ? ' · ' + st.version.replace(/^TrueNAS-?(SCALE-)?/i, '') : '');
     $('statusText').textContent = t;
     $('statusText').title = t;
+    $('certHint').classList.toggle('hidden', st.statusText !== 'Certificate not trusted');
   }
 
   // connection inputs (Setup key)
-  $('host').addEventListener('input', function () { globals.host = this.value.trim(); saveGlobalsSoon(); });
-  $('apiKey').addEventListener('input', function () { globals.apiKey = this.value.trim(); saveGlobalsSoon(); });
+  ['host', 'apiKey', 'username'].forEach(function (id) {
+    $(id).addEventListener('input', function (e) {
+      globals[id] = this.value.trim();
+      saveGlobalsSoon();
+      if (e.inputType === 'insertFromPaste') flushGlobals();
+    });
+    $(id).addEventListener('change', flushGlobals);
+  });
+  window.addEventListener('pagehide', flushGlobals);
+  window.addEventListener('beforeunload', flushGlobals);
   $('allowSelfSigned').addEventListener('change', function () { globals.allowSelfSigned = this.checked; saveGlobals(); });
   $('show').addEventListener('click', function () {
     var i = $('apiKey'); i.type = i.type === 'password' ? 'text' : 'password'; this.textContent = i.type === 'password' ? 'Show' : 'Hide';
@@ -212,7 +227,7 @@
       var msg; try { msg = JSON.parse(e.data); } catch (_) { return; }
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
-      else if (msg.event === 'didReceiveGlobalSettings') { globals = p.settings || {}; if (kind() === 'setup') showGlobals(); }
+      else if (msg.event === 'didReceiveGlobalSettings') { globals = p.settings || {}; if (!globals.host && !globals.apiKey && globals.allowSelfSigned === undefined) globals.allowSelfSigned = false; if (kind() === 'setup') showGlobals(); }
       else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { lastState = p; showStatus(p); render(); }
     };
   }

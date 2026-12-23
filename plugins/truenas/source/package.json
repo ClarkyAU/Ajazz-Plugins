@@ -1,13 +1,13 @@
 {
   "name": "truenas-streamdock",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "TrueNAS plugin for the AJAZZ Stream Dock software (AKP153E)",
   "main": "src/index.js",
   "scripts": {
     "icons": "node scripts/make-icons.js",
     "build": "node scripts/make-icons.js && node scripts/build.js",
-    "test": "node test/run-tests.js",
-    "package": "node scripts/make-icons.js && node scripts/build.js && node test/run-tests.js && node scripts/package.js"
+    "test": "node test/run-tests.js && node test/regression-tests.js",
+    "package": "node scripts/make-icons.js && node scripts/build.js && npm test && node scripts/package.js"
   },
   "license": "MIT",
   "devDependencies": {

@@ -230,6 +230,9 @@ function padHist(arr) {
 }
 
 // ---------------------------------------------------------------- network
+// The ports that make up "All ports" (see onRealtime in truenas.js).
+function mainPorts(d) { return d.mainIfaces.map((n) => d.ifaces[n]).filter(Boolean); }
+
 function netSeries(d, iface) {
   const key = iface && d.ifaces[iface] ? iface : '*';
   const down = d.hist.down[key] || [];
@@ -237,7 +240,7 @@ function netSeries(d, iface) {
   let cur;
   if (key === '*') {
     cur = { rx: 0, tx: 0 };
-    for (const v of Object.values(d.ifaces)) { cur.rx += v.rx; cur.tx += v.tx; }
+    for (const v of mainPorts(d)) { cur.rx += v.rx; cur.tx += v.tx; }
   } else cur = d.ifaces[key];
   return { key, down, up, cur: cur || { rx: 0, tx: 0 } };
 }
@@ -255,7 +258,7 @@ function portCell(x, y, s, d) {
   let out = header(x, y, 'Port', 'net', C.brand);
   const ns = fitSize(label, 28, 128, true, 19);
   out += text(x + 72, y + 86, fit(label, ns, 130, true), { size: ns, weight: 700, anchor: 'middle' });
-  const ifs = s.key === '*' ? Object.values(d.ifaces) : [d.ifaces[s.key]].filter(Boolean);
+  const ifs = s.key === '*' ? mainPorts(d) : [d.ifaces[s.key]].filter(Boolean);
   const up = ifs.some((i) => i.up);
   const speed = Math.max(0, ...ifs.map((i) => i.speed || 0));
   const sp = speed >= 1000 ? `${Math.round(speed / 100) / 10} Gb/s` : speed > 0 ? `${speed} Mb/s` : '';

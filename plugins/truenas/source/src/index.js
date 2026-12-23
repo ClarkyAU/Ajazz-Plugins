@@ -13,7 +13,9 @@ const S = require('./svg');
 const UUID_PREFIX = 'com.clarkyau.truenas.';
 const PLUGIN_DIR = path.resolve(__dirname, '..');
 // Global settings hold only the TrueNAS connection (set on the Setup key).
-const DEFAULT_GLOBAL = { host: '', apiKey: '', allowSelfSigned: true };
+// allowSelfSigned is on when missing: settings saved before 1.2.1 may not contain it.
+// The settings panel turns it off for new setups.
+const DEFAULT_GLOBAL = { host: '', apiKey: '', username: '', allowSelfSigned: true };
 
 // ---------------------------------------------------------------- logging
 const LOG_FILE = path.join(PLUGIN_DIR, 'plugin.log');
@@ -52,7 +54,10 @@ log.info(`Starting. Plugin folder: ${PLUGIN_DIR}. Host: ${hostInfo.application?.
 // ---------------------------------------------------------------- state
 const keys = new Map(); // context -> { action, device, col, row, settings, solo }
 const lastImage = new Map();
-const transient = new Map(); // app context -> { state, until, target }
+const confirms = new Map(); // context -> { app, until }: "Stop?" is showing on that key
+const actions = new Map(); // app name -> { state: starting|stopping|failed, until, target }
+const CONFIRM_MS = 3000, FAILED_MS = 5000, HOLD_MS = 10000;
+let holdUntil = 0;
 const keyDownAt = new Map();
 let globalSettings = { ...DEFAULT_GLOBAL };
 let gotGlobal = false;
@@ -106,7 +111,9 @@ function handle(msg) {
     case 'willDisappear':
       keys.delete(context);
       lastImage.delete(context);
-      transient.delete(context);
+      confirms.delete(context);
+      appForKey.delete(context);
+      keyDownAt.delete(context);
       scheduleRender(true);
       break;
     case 'didReceiveSettings':
@@ -141,7 +148,7 @@ function applyGlobal(s) {
   globalSettings = { ...DEFAULT_GLOBAL, ...s };
   gotGlobal = true;
   secret = globalSettings.apiKey || '';
-  log.info(`Connection settings: host=${globalSettings.host || '(none)'} apiKey=${globalSettings.apiKey ? 'set' : 'missing'} selfSigned=${globalSettings.allowSelfSigned}`);
+  log.info(`Connection settings: host=${globalSettings.host || '(none)'} apiKey=${globalSettings.apiKey ? 'set' : 'missing'} username=${globalSettings.username ? 'set' : 'missing'} selfSigned=${globalSettings.allowSelfSigned}`);
   nas.configure(globalSettings);
   scheduleRender(true);
   sendPiState();
@@ -257,45 +264,79 @@ function pressApp(context, heldMs) {
     send({ event: 'openUrl', payload: { url: url || `${nas.baseUrl}/ui/apps/installed` } });
     return;
   }
-  const t = transient.get(context);
-  if (t && (t.state === 'starting' || t.state === 'stopping') && t.until > Date.now()) return;
+  const act = liveAction(app);
+  if (act && act.state !== 'failed') return; // already starting or stopping
+  if (act) actions.delete(app.name); // "Failed" must not cover up "Stop?"
+  const asked = liveConfirm(context, app);
+  confirms.delete(context);
   if (app.state === 'RUNNING') {
-    if (t && t.state === 'confirm' && t.until > Date.now()) {
-      setTransient(context, 'stopping', 90000, 'STOPPED');
-      log.info(`Stopping app ${app.name}`);
-      nas.stopApp(app.name).then(() => setTimeout(() => nas.refreshApps().catch(() => {}), 1500))
-        .catch((e) => appFailed(context, app, e));
-    } else {
-      setTransient(context, 'confirm', 3000);
+    if (asked) runApp(context, app, 'stopping');
+    else {
+      confirms.set(context, { app: app.name, until: Date.now() + CONFIRM_MS });
+      redrawIn(CONFIRM_MS);
     }
-  } else if (app.state === 'STOPPED' || app.state === 'CRASHED') {
-    setTransient(context, 'starting', 120000, 'RUNNING');
-    log.info(`Starting app ${app.name}`);
-    nas.startApp(app.name).then(() => setTimeout(() => nas.refreshApps().catch(() => {}), 1500))
-      .catch((e) => appFailed(context, app, e));
+  } else if (!asked && (app.state === 'STOPPED' || app.state === 'CRASHED')) {
+    // (if it stopped by itself after "Stop?", the second press must not start it again)
+    runApp(context, app, 'starting');
   }
-}
-
-function appFailed(context, app, e) {
-  log.error(`App action failed for ${app.name}: ${e.message}`);
-  setTransient(context, 'failed', 3000);
-  send({ event: 'showAlert', context });
-}
-
-function setTransient(context, state, ms, target) {
-  transient.set(context, { state, until: Date.now() + ms, target });
   scheduleRender(true);
-  setTimeout(() => scheduleRender(true), ms + 50);
+}
+
+async function runApp(context, app, state) {
+  const starting = state === 'starting';
+  const act = { state, until: Date.now() + 200000, target: starting ? 'RUNNING' : 'STOPPED' };
+  actions.set(app.name, act);
+  log.info(`${starting ? 'Starting' : 'Stopping'} app ${app.name}`);
+  try {
+    await (starting ? nas.startApp(app.name) : nas.stopApp(app.name));
+    // The job is done: from here on show what TrueNAS says about the app.
+    await new Promise((r) => setTimeout(r, 1500));
+    await nas.refreshApps().catch(() => {});
+    if (actions.get(app.name) === act) actions.delete(app.name);
+  } catch (e) {
+    log.error(`App action failed for ${app.name}: ${e.message}`);
+    if (actions.get(app.name) === act) actions.delete(app.name);
+    if (!e.transport) { // a lost connection does not mean the app failed
+      actions.set(app.name, { state: 'failed', until: Date.now() + FAILED_MS });
+      redrawIn(FAILED_MS);
+      send({ event: 'showAlert', context });
+    }
+  }
+  holdOrder();
+  scheduleRender(true);
+}
+
+function redrawIn(ms) { setTimeout(() => scheduleRender(true), ms + 50); }
+
+// "Stop?" on this key, but only for the app it was asked about.
+function liveConfirm(context, app) {
+  const c = confirms.get(context);
+  return !!c && !!app && c.app === app.name && c.until > Date.now();
+}
+
+function liveAction(app) {
+  const a = app && actions.get(app.name);
+  if (!a) return null;
+  if (a.until < Date.now() || (a.target && app.state === a.target)) {
+    if (a.target) holdOrder();
+    actions.delete(app.name);
+    return null;
+  }
+  return a;
 }
 
 function transientFor(context, app) {
-  const t = transient.get(context);
-  if (!t) return null;
-  if (t.until < Date.now() || (t.target && app && app.state === t.target)) {
-    transient.delete(context);
-    return null;
-  }
-  return t.state;
+  const a = liveAction(app);
+  if (a) return a.state;
+  return liveConfirm(context, app) && app.state === 'RUNNING' ? 'confirm' : null;
+}
+
+// Automatic app keys keep their app while one is being started or stopped and for a
+// moment after, so an app never moves away from under your finger.
+function holdOrder() { holdUntil = Date.now() + HOLD_MS; redrawIn(HOLD_MS); }
+function orderHeld() {
+  const now = Date.now();
+  return holdUntil > now || [...confirms.values(), ...actions.values()].some((x) => x.until > now);
 }
 
 // ---------------------------------------------------------------- rendering
@@ -384,9 +425,16 @@ function renderApps(grp, d) {
   const pool = d.apps.filter((a) => !pinned.has(a.name))
     .sort((a, b) => (b.state === 'RUNNING') - (a.state === 'RUNNING') || a.name.localeCompare(b.name));
   const ordered = [...grp.keys].sort((a, b) => a.dy - b.dy || a.dx - b.dx);
+  const kept = new Map();
+  if (orderHeld()) {
+    for (const k of ordered) {
+      const i = keys.get(k.context)?.settings.app ? -1 : pool.findIndex((a) => a.name === appForKey.get(k.context));
+      if (i >= 0) kept.set(k.context, pool.splice(i, 1)[0]);
+    }
+  }
   for (const k of ordered) {
     const s = keys.get(k.context)?.settings || {};
-    const app = s.app ? d.apps.find((a) => a.name === s.app) : pool.shift();
+    const app = s.app ? d.apps.find((a) => a.name === s.app) : kept.get(k.context) || pool.shift();
     appForKey.set(k.context, app ? app.name : null);
     const iconData = app ? icons.get(app.icon) : null;
     const content = s.app && !app

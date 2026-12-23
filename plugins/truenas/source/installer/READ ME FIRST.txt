@@ -14,6 +14,8 @@ SET UP
    and paste an API key. All TrueNAS keys share this connection.
    To make an API key: TrueNAS web page > your user icon (top right) >
    My API Keys > Add.
+   If the key says "Certificate not trusted", tick "Allow self-signed
+   certificate" (normal for a NAS on your own network).
 4. Add any other TrueNAS keys. Each key's "Shows" setting picks what it displays.
 
 KEYS
