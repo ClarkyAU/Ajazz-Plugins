@@ -114,4 +114,4 @@ function resolveAll(keys) {
   for (const k of of('time')) k.group = g++;
 }
 
-module.exports = { resolveAll, zoneOf };
+module.exports = { resolveAll };

@@ -9,10 +9,11 @@ const assert = require('assert');
 const { PNG } = require('pngjs');
 const { runScenario, node20 } = require('./mock-host');
 const layout = require('../src/layout');
-const { fromV1, fromV2, cleanKeySettings, LOOK_KEYS } = require('../src/settings');
+const { cleanKeySettings, sameSettings, LOOK_KEYS } = require('../src/settings');
 const { Media } = require('../src/media');
-const { migrateProfile, oldSettingsFromLog } = require('../src/migrate');
+const { migrateProfile, oldSettingsFromLog, fromV1, fromV2 } = require('../src/migrate');
 const raster = require('../src/raster');
+const render = require('../src/render');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
@@ -181,17 +182,35 @@ async function mediaChecks() {
 
   const ps = fs.readFileSync(path.join(ROOT, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin/media.ps1'), 'utf8');
   const ignored = new RegExp(/\$ignoredApps = '([^']+)'/.exec(ps)[1], 'i');
-  const browsers = ['F0DC299D809B9700', '308046B0AF4A39CB', 'Chrome', 'MSEdge', 'Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App', 'firefox.exe', 'Brave', 'OperaStable', 'Vivaldi'];
-  const players = ['Spotify.exe', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App', 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic', 'foobar2000.exe', 'vlc.exe', 'MusicBee.exe', 'TIDAL.exe', 'com.squirrel.Deezer.Deezer'];
+  const browsers = ['F0DC299D809B9700', '308046B0AF4A39CB', 'Chrome', 'MSEdge', 'Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App', 'firefox.exe', 'Brave', 'OperaStable', 'OperaGXStable', 'Vivaldi.X1', 'Zen', 'zen.exe', 'Arc', 'TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc', 'Thorium.A1', 'Comet', 'Helium'];
+  const players = ['OperaPlayer', 'Soundarc.exe', 'Spotify.exe', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App', 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic', 'foobar2000.exe', 'vlc.exe', 'MusicBee.exe', 'TIDAL.exe', 'com.squirrel.Deezer.Deezer'];
   check(browsers.every((a) => ignored.test(a)), 'browsers are ignored');
   check(players.every((a) => !ignored.test(a)), 'player apps are not ignored');
-  check(!LOOK_KEYS.includes('time'), '"Use on all keys" does not copy time left / time played');
+  check(!LOOK_KEYS.includes('time') && !LOOK_KEYS.includes('press'), '"Use on all keys" copies looks only, not time left / played or what pressing does');
+  check(sameSettings({ b: 1, a: 2 }, { a: 2, b: 1 }) && !sameSettings({ a: 2 }, { a: 2, b: 1 }) && !sameSettings(undefined, { a: 1 }), 'settings are compared without minding their order');
+  m = mk();
+  m.onMessage({ ...msg('playing', 3500, now - 40000), title: 'old' });
+  m.onMessage({ ...msg('playing', 3500, now - 40000), title: 'new' });
+  check(near(m.timeline().position, 0), 'a new song starts at 0 until its position is known');
+  m.onMessage({ ...msg('playing', 7, Date.now()), title: 'new' });
+  check(near(m.timeline().position, 7), 'and then uses the reported position');
 
   await raster.init(path.join(ROOT, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin/assets'));
   if (process.platform !== 'win32') { console.log('  skip other scripts: needs the Windows fonts'); return; }
   const draw = (t) => raster.toPng(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><text x="10" y="90" font-family="${raster.FONT}" font-size="40" fill="white">${t}</text></svg>`).toString('base64');
+  const w = (t) => raster.textWidth(t, 45, 700);
+  check(w([{ text: 'Wilt', weight: 700 }, { text: '  –  ', weight: 500 }, { text: 'Muse', weight: 700 }]) > w('Wilt') + w('–') + w('Muse') + 25, 'spaces around the dash count in the width');
+  for (const [file, big] of [['art.jpg', false], ['art2.jpg', false], ['big', true]]) {
+    let data;
+    if (big) { const p = new PNG({ width: 1500, height: 900 }); for (let i = 0; i < p.data.length; i += 4) p.data.set([200, 40, 20, 255], i); data = PNG.sync.write(p); } else data = fs.readFileSync(path.join(__dirname, 'fixtures', file));
+    m = mk(); m.setArt(data);
+    const tile = m.art && PNG.sync.read(raster.keyPng(render.artTile(m.art, { cols: 3, rows: 3, minCol: 0, minRow: 0 }, { col: 1, row: 1 }, {})));
+    check(!!tile && !!m.accent && tile.data.some((v, i) => i % 4 < 3 && v > 60) && (!big || Math.abs(tile.data[0] - 200) < 3), `album art is read and drawn (${file})`);
+  }
+  m = mk(); m.setArt(Buffer.from('ffd8ffe000104a46', 'hex')); const broken = m.art; m.setArt(Buffer.from('nonsense'));
+  check(!broken && !m.art, 'damaged or unknown art is left out');
   // Without a font every letter is the same "?" box, so two different letters look alike.
-  for (const [name, a, b] of [['Cyrillic', '\u0416', '\u0424'], ['Japanese', '\u3042', '\u306c'], ['Chinese', '\u5468', '\u6770'], ['Korean', '\uc0ac', '\ub791']]) {
+  for (const [name, a, b] of [['Cyrillic', '\u0416', '\u0424'], ['Japanese', '\u3042', '\u306c'], ['Chinese', '\u5468', '\u6770'], ['Korean', '\uc0ac', '\ub791'], ['Romanian', '\u0219', '\u021b'], ['Khmer', '\u1780', '\u1781'], ['Tibetan', '\u0f40', '\u0f41'], ['Myanmar', '\u1000', '\u1001'], ['Ethiopic', '\u1200', '\u1210'], ['Cherokee', '\u13a0', '\u13a1'], ['Mongolian', '\u1820', '\u1823'], ['Arabic forms', '\ufe8d', '\ufe91']]) {
     check(draw(a) !== draw(b), `${name} letters are drawn`);
   }
 }
@@ -287,6 +306,17 @@ async function scenarios() {
   const saved = res.sent.filter((m) => m.event === 'setSettings' && m.payload.size === 'large');
   check(saved.length === 1 && saved[0].context === 'ctx0' && saved[0].payload.press === 'playpause', 'joined Track Info keys share one look, but not what pressing does');
   check(res.sent.some((m) => m.event === 'sendToPropertyInspector' && m.payload.shared && m.payload.shared.size === 'medium'), 'the settings panel is told the shared look');
+
+  // 8. Paused: a long name scrolls once and then nothing is sent any more
+  const long = { FAKE_TITLE: 'Everything In Its Right Place', FAKE_ARTIST: 'Darkest Hour Fading Absence' };
+  const sorted = Object.fromEntries(Object.entries(cleanKeySettings('info', { scroll: 'fast' })).sort());
+  const stripKeys = [{ action: 'info', col: 0, row: 0, settings: sorted }, { action: 'info', col: 1, row: 0, settings: sorted }];
+  const [idle, busy] = await Promise.all(['paused', 'playing'].map((status) => runScenario({ name: 'scroll-' + status, keys: stripKeys, snapshots: [2600, 8500, 12500], env: { ...long, FAKE_STATUS: status } })));
+  quirkCheck(idle); quirkCheck(busy);
+  const at = (r, i) => r.snapshots[i].images.join();
+  check(at(idle, 0) !== at(idle, 1) && at(idle, 1) === at(idle, 2), 'while paused, a long name scrolls once and then rests');
+  check(at(busy, 1) !== at(busy, 2), 'while playing it keeps scrolling');
+  check(!idle.sent.some((x) => x.event === 'setSettings'), 'settings that are already complete are not saved again');
   return previews;
 }
 

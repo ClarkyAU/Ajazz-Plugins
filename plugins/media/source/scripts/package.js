@@ -44,12 +44,13 @@ const readme = fs.readFileSync(path.join(out, name, 'README.txt'), 'utf8').repla
 fs.writeFileSync(path.join(out, 'README.txt'), readme);
 
 const skip = [path.join(root, 'node_modules'), dist, path.join(root, 'test', 'out'), path.join(root, 'plugin', name, 'plugin', 'index.js')];
+const skipped = (p) => skip.includes(p.replace(/^\\\\\?\\/, '')); // Windows: cpSync hands over \\?\C:\... paths
 const source = path.join(dist, 'now-playing');
 fs.mkdirSync(source);
 for (const entry of fs.readdirSync(root)) {
   const from = path.join(root, entry);
-  if (skip.includes(from)) continue;
-  fs.cpSync(from, path.join(source, entry), { recursive: true, filter: (src) => !skip.includes(src) && !/plugin\.log|migration-backup/.test(src) });
+  if (skipped(from)) continue;
+  fs.cpSync(from, path.join(source, entry), { recursive: true, filter: (src) => !skipped(src) && !/plugin\.log|migration-backup/.test(src) });
 }
 
 function zip(target, folder) {

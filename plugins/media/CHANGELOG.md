@@ -2,6 +2,22 @@
 
 Newest first.
 
+## 2.1.1 - 2026-12-24
+
+- Much lighter on the PC, and fixes for album art, joined keys and the installer.
+- Long names are drawn once and then slid along, instead of being redrawn 6 times a second. In a side-by-side test on one PC the plugin's CPU use fell from about 76 to 13 ms per second while playing.
+- While the music is paused, a long name finishes its pass and then rests, so a paused deck uses next to no CPU (it was about 63 ms per second).
+- Album art over several keys is decoded and drawn once, not once per key. The plugin file shrank from 351 KB to 128 KB (`jpeg-js` and `pngjs` are no longer bundled).
+- "Title – artist (one line)" is no longer cut off at the right edge.
+- "Use on all keys" copies looks only, no longer what pressing a key does.
+- A new song's time starts at 0 instead of briefly showing the last song's position.
+- Late album art is still picked up for about a minute after a song starts.
+- More browsers are ignored (Opera GX, Arc, Zen, Comet, Thorium, Helium and others), without catching players whose names merely contain "opera" or "arc".
+- Romanian ș and ț and the Khmer, Tibetan, Myanmar, Ethiopic, Cherokee and Mongolian scripts are drawn.
+- A colour being picked in the panel is no longer undone by the update check.
+- Settings are no longer saved again each time a page appears.
+- Installer: only closes the Ajazz software, its plugins and this plugin. It swaps the new version in whole, so a failed install leaves the old version working and starts the software again. The old `dev.nowplaying.deck` plugin is kept when a profile page had to be skipped.
+
 ## 2.1.0 - 2026-12-24
 
 - Update button: the settings panel shows when a newer version is on GitHub and installs it with one click.

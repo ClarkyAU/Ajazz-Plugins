@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 
 # Apps that are never shown or controlled, matched against the Windows app ID.
 # Firefox, Zen and other Mozilla-based browsers register as a 16-digit code.
-$ignoredApps = '^[0-9A-F]{16}$|chrome|chromium|msedge|microsoftedge|firefox|mozilla|zen\.exe|zen-?browser|opera|brave|vivaldi|librewolf|waterfox|floorp|thebrowsercompany|arc\.exe|duckduckgo|iexplore|telegram|whatsapp|discord'
+$ignoredApps = '^[0-9A-F]{16}$|chrome|chromium|msedge|microsoftedge|firefox|mozilla|zen-?browser|brave|vivaldi|librewolf|waterfox|floorp|thebrowsercompany|duckduckgo|iexplore|telegram|whatsapp|discord|^opera(stable|gx|air|crypto|beta|developer|next)*([._ ]|$)|^(zen|arc|dia|comet|helium|thorium|ladybird|palemoon|yandex|maxthon|cromite|falkon|qutebrowser)([._ ]|$)'
 
 $out = [Console]::Out
 function Emit($obj) {
@@ -173,6 +173,8 @@ $lastStateJson = ''
 $lastTrackKey = $null
 $lastArtHash = ''
 $artAttempts = 0
+$artNext = [DateTime]::MinValue
+$changedAt = [DateTime]::Now
 $md5 = [System.Security.Cryptography.MD5]::Create()
 $lastErrorAt = [DateTime]::MinValue
 
@@ -228,13 +230,17 @@ while ($true) {
         if ($stateJson -ne $lastStateJson) {
             $out.WriteLine($stateJson); $out.Flush()
             $lastStateJson = $stateJson
+            $changedAt = [DateTime]::Now
         }
 
         if ($trackKey -ne $lastTrackKey) {
             $lastTrackKey = $trackKey
             # Players often publish the new title before the new artwork, so keep
-            # re-checking the artwork for a few seconds after every track change.
-            $artAttempts = 12
+            # re-checking the artwork: 12 quick looks after every track change, then
+            # one every 5 s for a minute if it is still the last song's (or missing).
+            $artAttempts = 24
+            $artNext = [DateTime]::MinValue
+            $artBefore = $lastArtHash
             $artRead = $false
             if ($trackKey -eq '') {
                 $lastArtHash = ''
@@ -243,12 +249,13 @@ while ($true) {
             }
         }
 
-        if ($artAttempts -gt 0 -and $null -ne $props) {
+        if ($artAttempts -gt 0 -and $null -ne $props -and [DateTime]::Now -ge $artNext) {
             $artAttempts--
+            if ($artAttempts -lt 13) { $artNext = [DateTime]::Now.AddSeconds(5) }
             try { $art = Read-Art $props; $artRead = $true }
             catch {
                 # Every try failed: clear the cover rather than keep the last song's.
-                if ($artAttempts -eq 0 -and -not $artRead) {
+                if ($artAttempts -eq 12 -and -not $artRead) {
                     $lastArtHash = ''
                     Emit @{ type = 'art'; key = $trackKey; mime = ''; data = '' }
                 }
@@ -264,6 +271,7 @@ while ($true) {
                     Emit @{ type = 'art'; key = $trackKey; mime = $art.mime; data = [Convert]::ToBase64String((Convert-Art $art.bytes)) }
                 }
             }
+            if ($artAttempts -le 12 -and $hash -ne 'none' -and $hash -ne $artBefore) { $artAttempts = 0 }
         }
     }
     catch {
@@ -274,6 +282,8 @@ while ($true) {
         }
     }
 
-    # Wait up to 400 ms, but wake immediately if a button press arrives.
-    $null = $pendingLine.Wait(400)
+    # Look again after 400 ms, or 1 s when nothing has happened for a while and
+    # nothing is playing. A button press wakes this at once.
+    $idle = $state.status -ne 'playing' -and ([DateTime]::Now - $changedAt).TotalSeconds -gt 10
+    if ($pendingLine.Wait($(if ($idle) { 1000 } else { 400 }))) { $changedAt = [DateTime]::Now }
 }

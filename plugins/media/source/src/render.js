@@ -1,15 +1,14 @@
 'use strict';
-// Builds the SVG for every key. raster.js turns it into a 144x144 PNG.
-// Every function returns { svg, texts } where texts lists each piece of text
-// (size and where it sits) so the tests can check readability rules.
+// Works out what every key looks like; raster.js turns it into a 144x144 PNG.
+// Every function returns { svg, layers, texts }: layers are pictures laid over
+// the SVG (moving text, album art), and texts lists each piece of text (size and
+// where it sits) so the tests can check readability rules.
 
-const { textWidth, esc, FONT } = require('./raster');
+const { textWidth, esc, FONT, SIZE: S } = require('./raster');
 
-const S = 144;
 const GAP = 28;            // gap between keys treated as hidden (≈0.2 of a key)
 const PAD = 11;            // space kept clear at each side of a key
 const INNER = S - PAD * 2; // widest text that fits on one key
-const MIN_TEXT = 19;       // nothing smaller than this
 const BG = [14, 14, 18];
 const MUTED = [138, 138, 150];
 const WHITE = [255, 255, 255];
@@ -29,16 +28,8 @@ function doc(body, { background = 'dark', accent = null, defs = '' } = {}) {
       `<stop offset="0" stop-color="${rgb(accent)}" stop-opacity="0.26"/><stop offset="1" stop-color="${rgb(accent)}" stop-opacity="0.07"/></linearGradient>`;
     bg += `<rect width="144" height="144" fill="url(#tint)"/>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144">` +
-    `<defs>${defs}<linearGradient id="fade" x1="0" x2="1" y1="0" y2="0">` +
-    `<stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.07" stop-color="white" stop-opacity="1"/>` +
-    `<stop offset="0.93" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>` +
-    `<mask id="edge"><rect x="0" y="0" width="144" height="144" fill="url(#fade)"/></mask>` +
-    // strips: fade only at the strip's outer ends
-    `<linearGradient id="fadeL" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset="0.07" stop-color="white" stop-opacity="1"/></linearGradient>` +
-    `<linearGradient id="fadeR" x1="0" x2="1" y1="0" y2="0"><stop offset="0.93" stop-color="white" stop-opacity="1"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>` +
-    `<mask id="edgeL"><rect x="0" y="0" width="144" height="144" fill="url(#fadeL)"/></mask>` +
-    `<mask id="edgeR"><rect x="0" y="0" width="144" height="144" fill="url(#fadeR)"/></mask></defs>` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">` +
+    (defs ? `<defs>${defs}</defs>` : '') +
     `${bg}${body}</svg>`;
 }
 
@@ -109,21 +100,33 @@ function fitText(text, kind, sizeName) {
 // Distance a scrolling line travels before it repeats.
 const scrollLoop = (width) => Math.ceil(width + SCROLL_GAP);
 
+// segs: [{ text, color, weight }]
+const textSvg = (segs, size, x, y) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${FONT}" font-size="${size}" xml:space="preserve">` +
+  segs.map((s) => `<tspan font-weight="${s.weight}" fill="${rgb(s.color)}">${esc(s.text)}</tspan>`).join('') + '</text>';
+
+// Moving text: drawn once with room around it, then only shifted.
+function textLayer(segs, size, width, baseline, xs, fadeL, fadeR) {
+  const up = Math.ceil(size * 1.4), w = Math.ceil(width) + 8;
+  return {
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${size * 2}">${textSvg(segs, size, 4, up)}</svg>`,
+    width: w, y: Math.round(baseline) - up, xs: xs.map((x) => Math.round(x) - 4), fadeL, fadeR
+  };
+}
+
 // One line of text centred on the key, or scrolling (clipped to this key).
 function line(text, { size, weight, color, baseline, offset = 0, scroll = false, width = null }) {
   const w = width ?? textWidth(text, size, weight);
-  const attrs = `font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${rgb(color)}" xml:space="preserve"`;
+  const segs = [{ text, color, weight }];
   if (!scroll) {
     const x = (S - w) / 2;
     return {
-      svg: `<text x="${x.toFixed(1)}" y="${baseline.toFixed(1)}" ${attrs}>${esc(text)}</text>`,
+      svg: textSvg(segs, size, x, baseline), layers: [],
       text: { size, x0: x, x1: x + w, scrolling: false, value: text }
     };
   }
   const x = PAD - offset;
-  const copy = (cx) => `<text x="${cx.toFixed(1)}" y="${baseline.toFixed(1)}" ${attrs}>${esc(text)}</text>`;
   return {
-    svg: `<g mask="url(#edge)">${copy(x)}${copy(x + scrollLoop(w))}</g>`,
+    svg: '', layers: [textLayer(segs, size, w, baseline, [x, x + scrollLoop(w)], true, true)],
     text: { size, x0: 0, x1: S, scrolling: true, value: text }
   };
 }
@@ -133,8 +136,7 @@ function textKey(kind, text, o) {
   const color = o.color;
   const label = kind === 'album' ? 'ALBUM' : kind === 'player' ? 'PLAYING ON' : null;
   const centre = label ? 84 : 72;
-  const parts = [];
-  const texts = [];
+  const parts = [], layers = [], texts = [];
   if (label) {
     parts.push(`<text x="72" y="36" text-anchor="middle" font-family="${FONT}" font-size="20" font-weight="600" letter-spacing="2" fill="${rgb(MUTED)}">${label}</text>`);
     const lw = textWidth(label, 20, 600) + 2 * (label.length - 1);
@@ -155,9 +157,9 @@ function textKey(kind, text, o) {
       scroll: fit.mode === 'scroll', offset: o.offsetFor ? o.offsetFor(`${kind}`, scrollLoop(fit.width || 0)) : 0,
       width: fit.width
     });
-    parts.push(l.svg); texts.push(l.text);
+    parts.push(l.svg); layers.push(...l.layers); texts.push(l.text);
   }
-  return { svg: doc(parts.join(''), o), texts };
+  return { svg: doc(parts.join(''), o), layers, texts };
 }
 
 // Title and artist stacked on one key. The title shrinks or takes two lines
@@ -165,7 +167,7 @@ function textKey(kind, text, o) {
 const TA_SIZES = { small: [28, 24], medium: [32, 27], large: [36, 30] };
 function titleArtistKey(title, artist, o) {
   const [ts, as] = TA_SIZES[o.size] || TA_SIZES.medium;
-  const parts = [], texts = [];
+  const parts = [], layers = [], texts = [];
   // Title
   let tLines = null, tSize = ts, tScroll = false;
   for (let sz = ts; sz >= 26 && !tLines; sz -= 2) {
@@ -196,9 +198,9 @@ function titleArtistKey(title, artist, o) {
       size: r.size, weight: r.weight, color: r.color, baseline: r.baseline, width: w, scroll: r.scroll,
       offset: r.scroll && o.offsetFor ? o.offsetFor(r.id, scrollLoop(w)) : 0
     });
-    parts.push(l.svg); texts.push(l.text);
+    parts.push(l.svg); layers.push(...l.layers); texts.push(l.text);
   }
-  return { svg: doc(parts.join(''), o), texts };
+  return { svg: doc(parts.join(''), o), layers, texts };
 }
 
 // ---------------------------------------------------------------------------
@@ -212,7 +214,7 @@ const STRIP_SIZES = {
 };
 
 // lines: [{ size, segs: [{ text, color, weight }] }]   (one or two lines)
-const lineWidth = (l, size) => l.segs.reduce((w, sg) => w + textWidth(sg.text, size, sg.weight), 0);
+const lineWidth = (l, size) => textWidth(l.segs, size);
 
 function stripKeys(n, linesIn, o) {
   const W = n * S + (n - 1) * GAP;
@@ -234,10 +236,6 @@ function stripKeys(n, linesIn, o) {
   } else {
     bases = [72 + lines[0].size * 0.35];
   }
-  const spans = (l) => l.segs.map((sg) =>
-    `<tspan font-weight="${sg.weight}" fill="${rgb(sg.color)}">${esc(sg.text)}</tspan>`).join('');
-  const textEl = (l, x, y) =>
-    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-family="${FONT}" font-size="${l.size}" xml:space="preserve">${spans(l)}</text>`;
   const out = [];
   const fitsOne = widths.every((w) => w <= INNER);
   if (fitsOne) {
@@ -248,7 +246,7 @@ function stripKeys(n, linesIn, o) {
       if (i === target) {
         lines.forEach((l, li) => {
           const x = (S - widths[li]) / 2;
-          body += textEl(l, x, bases[li]);
+          body += textSvg(l.segs, l.size, x, bases[li]);
           texts.push({ size: l.size, x0: x, x1: x + widths[li], scrolling: false, value: l.segs.map((sg) => sg.text).join('') });
         });
       }
@@ -261,18 +259,13 @@ function stripKeys(n, linesIn, o) {
   const offset = o.offsetFor ? o.offsetFor('strip', period) : 0;
   for (let i = 0; i < n; i++) {
     const shift = i * (S + GAP);
-    const mask = i === 0 ? 'edgeL' : i === n - 1 ? 'edgeR' : null;
-    let inner = '';
-    const texts = [];
+    const layers = [], texts = [];
     lines.forEach((l, li) => {
-      for (const start of [PAD - offset, PAD - offset + period]) {
-        const x = start - shift;
-        if (x > S || x + widths[li] < 0) continue;
-        inner += textEl(l, x, bases[li]);
-      }
+      const xs = [PAD - offset - shift, PAD - offset - shift + period].filter((x) => x < S && x + widths[li] > 0);
+      layers.push(textLayer(l.segs, l.size, widths[li], bases[li], xs, i === 0, i === n - 1)); // fades only at the strip's ends
       texts.push({ size: l.size, x0: 0, x1: S, scrolling: true, strip: true, value: l.segs.map((sg) => sg.text).join('') });
     });
-    out.push({ svg: doc(mask ? `<g mask="url(#${mask})">${inner}</g>` : inner, o), texts });
+    out.push({ svg: doc('', o), layers, texts });
   }
   return { keys: out, scrolling: true };
 }
@@ -322,13 +315,14 @@ function blockGeometry(span, key) {
   return { W, H, x0, y0 };
 }
 
-// art: { href (data URL), width, height } or null
+// art: { href (data URL) } or null. The keys share one picture of the whole block.
 function artTile(art, span, key, o) {
   const { W, H, x0, y0 } = blockGeometry(span, key);
   if (art) {
-    const body = `<g transform="translate(${-x0} ${-y0})">` +
-      `<image x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" xlink:href="${art.href}" href="${art.href}"/></g>`;
-    return { svg: doc(body, { background: 'dark' }), texts: [] };
+    if (!art.blocks) art.blocks = {};
+    const svg = art.blocks[`${W}x${H}`] ||= `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
+      `<image width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" href="${art.href}"/></svg>`;
+    return { svg: doc(''), layers: [{ svg, width: W, y: -y0, xs: [-x0] }], texts: [] };
   }
   // No artwork: a large line-drawn music note across the block.
   const size = Math.min(W, H) * 0.5;
@@ -346,17 +340,16 @@ function artTile(art, span, key, o) {
 function progressTile(info, span, key, o) {
   const { W, x0 } = blockGeometry({ ...span, rows: 1, minRow: key.row }, key);
   const accent = o.accent || [120, 136, 255];
-  const left = 18, right = W - 18, y = 72;
+  const left = 18 - x0, right = W - 18 - x0, y = 72;
   const frac = info.known && info.duration > 0 ? Math.max(0, Math.min(1, info.position / info.duration)) : 0;
-  const fx = left + (right - left) * frac;
-  let body = `<g transform="translate(${-x0} 0)">` +
-    `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="${rgb(WHITE)}" stroke-opacity="0.14" stroke-width="12" stroke-linecap="round"/>`;
+  // Whole pixels, and no further than just off this key: it is only redrawn when it looks different.
+  const fx = Math.round(Math.max(-20, Math.min(S + 20, left + (right - left) * frac)));
+  let body = `<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="${rgb(WHITE)}" stroke-opacity="0.14" stroke-width="12" stroke-linecap="round"/>`;
   if (info.known) {
-    body += `<line x1="${left}" y1="${y}" x2="${Math.max(left + 0.1, fx).toFixed(1)}" y2="${y}" stroke="${rgb(accent)}" stroke-width="12" stroke-linecap="round"/>` +
-      `<circle cx="${fx.toFixed(1)}" cy="${y}" r="13" fill="${rgb(accent)}" fill-opacity="0.35"/>` +
-      `<circle cx="${fx.toFixed(1)}" cy="${y}" r="9" fill="${rgb(WHITE)}"/>`;
+    body += `<line x1="${left}" y1="${y}" x2="${Math.max(left + 0.1, fx)}" y2="${y}" stroke="${rgb(accent)}" stroke-width="12" stroke-linecap="round"/>` +
+      `<circle cx="${fx}" cy="${y}" r="13" fill="${rgb(accent)}" fill-opacity="0.35"/>` +
+      `<circle cx="${fx}" cy="${y}" r="9" fill="${rgb(WHITE)}"/>`;
   }
-  body += '</g>';
   return { svg: doc(body, o), texts: [] };
 }
 
@@ -445,7 +438,5 @@ function actionIcon(name) {
 const rgbArr = (c) => c;
 
 module.exports = {
-  S, GAP, PAD, INNER, MIN_TEXT, BG, rgb, mix,
-  doc, fitText, textKey, titleArtistKey, stripKeys, STRIP_SIZES, timeKey, artTile, progressTile, controlKey, actionIcon,
-  fmtTime, scrollLoop
+  textKey, titleArtistKey, stripKeys, STRIP_SIZES, timeKey, artTile, progressTile, controlKey, actionIcon
 };

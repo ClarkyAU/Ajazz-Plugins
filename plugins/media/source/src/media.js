@@ -5,8 +5,7 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const EventEmitter = require('events');
-const jpeg = require('jpeg-js');
-const { PNG } = require('pngjs');
+const raster = require('./raster');
 
 const EMPTY = { status: 'none', title: '', artist: '', album: '', app: '', duration: 0, position: 0, updated: 0 };
 
@@ -24,10 +23,8 @@ class Media extends EventEmitter {
     this.reportedStatus = 'none';  // last status Windows gave (state.status may be ahead of it)
     this.confirmTimer = null;
     this.state = { ...EMPTY };
-    this.receivedAt = Date.now();
-    this.art = null;      // { href, width, height }
+    this.art = null;      // { href }
     this.accent = null;   // [r,g,b] from the art, or null
-    this.artVersion = 0;
   }
 
   start() {
@@ -92,7 +89,6 @@ class Media extends EventEmitter {
       this.state = next;
       this.reportedStatus = next.status;
       clearTimeout(this.confirmTimer);
-      this.receivedAt = Date.now();
       if (next.status === 'none' && prev.status !== 'none') this.setArt(null);
       this.emit('state', { trackChanged });
     } else if (msg.type === 'art') {
@@ -109,10 +105,10 @@ class Media extends EventEmitter {
     this.accent = null;
     if (buf && buf.length) {
       try {
-        const img = decodeImage(buf);
-        if (img) {
-          this.accent = accentFromImage(img);
-          this.art = artHref(buf, img);
+        const art = raster.readArt(buf);
+        if (art) {
+          this.accent = accentFromImage(art.thumb);
+          this.art = { href: art.href };
         } else {
           this.log('album art is in a format the plugin cannot read (starts with ' + buf.subarray(0, 12).toString('hex') + ')');
         }
@@ -120,7 +116,6 @@ class Media extends EventEmitter {
         this.log('could not read the album art: ' + e.message);
       }
     }
-    this.artVersion++;
     this.emit('art');
   }
 
@@ -141,7 +136,9 @@ class Media extends EventEmitter {
   updateAnchor(prev, next, trackChanged) {
     const fresh = !this.anchor || trackChanged || next.position !== prev.position ||
       next.updated !== prev.updated || next.duration !== prev.duration;
-    if (fresh) this.anchor = { position: next.position, at: next.updated > 0 ? next.updated : Date.now() };
+    // A new song can be reported a moment before its position: until then, start at 0.
+    if (trackChanged && next.updated === prev.updated && next.position === prev.position) this.anchor = { position: 0, at: Date.now() };
+    else if (fresh) this.anchor = { position: next.position, at: next.updated > 0 ? next.updated : Date.now() };
     else if (next.status !== prev.status) this.holdPosition();
   }
 
@@ -186,71 +183,25 @@ class Media extends EventEmitter {
 // ---------------------------------------------------------------------------
 // Album art helpers
 // ---------------------------------------------------------------------------
-function decodeImage(buf) {
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8) {
-    const img = jpeg.decode(buf, { useTArray: true, formatAsRGBA: true, maxMemoryUsageInMB: 512 });
-    return { width: img.width, height: img.height, data: img.data, mime: 'image/jpeg' };
-  }
-  if (buf.length > 8 && buf.toString('latin1', 1, 4) === 'PNG') {
-    const png = PNG.sync.read(buf);
-    return { width: png.width, height: png.height, data: png.data, mime: 'image/png' };
-  }
-  return null;
-}
-
-// The art as a data URL for drawing. Very large covers are shrunk first so
-// every key draws quickly.
-function artHref(buf, img) {
-  const MAX = 640;
-  if (img.width <= MAX && img.height <= MAX) {
-    return { href: `data:${img.mime};base64,${buf.toString('base64')}`, width: img.width, height: img.height };
-  }
-  const scale = MAX / Math.max(img.width, img.height);
-  const w = Math.max(1, Math.round(img.width * scale)), h = Math.max(1, Math.round(img.height * scale));
-  const out = new PNG({ width: w, height: h });
-  const step = 1 / scale;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let r = 0, g = 0, b = 0, n = 0;
-      const sx0 = Math.floor(x * step), sy0 = Math.floor(y * step);
-      const sx1 = Math.min(img.width, Math.floor((x + 1) * step)), sy1 = Math.min(img.height, Math.floor((y + 1) * step));
-      for (let sy = sy0; sy < Math.max(sy1, sy0 + 1); sy++) {
-        for (let sx = sx0; sx < Math.max(sx1, sx0 + 1); sx++) {
-          const i = (sy * img.width + sx) * 4;
-          r += img.data[i]; g += img.data[i + 1]; b += img.data[i + 2]; n++;
-        }
-      }
-      const o = (y * w + x) * 4;
-      out.data[o] = r / n; out.data[o + 1] = g / n; out.data[o + 2] = b / n; out.data[o + 3] = 255;
-    }
-  }
-  const png = PNG.sync.write(out, { colorType: 2, inputHasAlpha: true });
-  return { href: `data:image/png;base64,${png.toString('base64')}`, width: w, height: h };
-}
-
 // A vivid colour from the art (its most colourful hue, brightened for dark keys).
 // Returns null for black-and-white art.
 function accentFromImage(img) {
   const bins = Array.from({ length: 24 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
-  const step = Math.max(1, Math.floor(Math.min(img.width, img.height) / 48));
   let total = 0;
-  for (let y = 0; y < img.height; y += step) {
-    for (let x = 0; x < img.width; x += step) {
-      const i = (y * img.width + x) * 4;
-      const r = img.data[i] / 255, g = img.data[i + 1] / 255, b = img.data[i + 2] / 255;
-      const max = Math.max(r, g, b), min = Math.min(r, g, b);
-      const sat = max === 0 ? 0 : (max - min) / max;
-      const weight = sat * sat * max;
-      if (weight < 0.02) continue;
-      let h;
-      if (max === min) h = 0;
-      else if (max === r) h = ((g - b) / (max - min) + 6) % 6;
-      else if (max === g) h = (b - r) / (max - min) + 2;
-      else h = (r - g) / (max - min) + 4;
-      const bin = bins[Math.floor((h / 6) * 24) % 24];
-      bin.w += weight; bin.r += r * weight; bin.g += g * weight; bin.b += b * weight;
-      total += weight;
-    }
+  for (let i = 0; i < img.data.length; i += 4) {
+    const r = img.data[i] / 255, g = img.data[i + 1] / 255, b = img.data[i + 2] / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const sat = max === 0 ? 0 : (max - min) / max;
+    const weight = sat * sat * max;
+    if (weight < 0.02) continue;
+    let h;
+    if (max === min) h = 0;
+    else if (max === r) h = ((g - b) / (max - min) + 6) % 6;
+    else if (max === g) h = (b - r) / (max - min) + 2;
+    else h = (r - g) / (max - min) + 4;
+    const bin = bins[Math.floor((h / 6) * 24) % 24];
+    bin.w += weight; bin.r += r * weight; bin.g += g * weight; bin.b += b * weight;
+    total += weight;
   }
   if (total < 1) return null;
   let best = -1, bestW = 0;
@@ -272,7 +223,6 @@ function prettyApp(app) {
   const a = String(app);
   const known = [
     [/spotify/i, 'Spotify'], [/applemusic|apple music|itunes/i, 'Apple Music'], [/zunemusic|mediaplayer/i, 'Media Player'],
-    [/chrome/i, 'Chrome'], [/msedge|edge/i, 'Edge'], [/firefox/i, 'Firefox'], [/opera/i, 'Opera'], [/brave/i, 'Brave'],
     [/vlc/i, 'VLC'], [/foobar/i, 'foobar2000'], [/musicbee/i, 'MusicBee'], [/tidal/i, 'TIDAL'], [/deezer/i, 'Deezer'],
     [/amazon/i, 'Amazon Music'], [/youtube/i, 'YouTube Music'], [/plex/i, 'Plex'], [/winamp/i, 'Winamp'], [/aimp/i, 'AIMP']
   ];
@@ -283,4 +233,4 @@ function prettyApp(app) {
   return name;
 }
 
-module.exports = { Media, decodeImage, accentFromImage, prettyApp, EMPTY };
+module.exports = { Media, prettyApp };

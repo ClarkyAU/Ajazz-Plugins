@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
-  "sha256": "624ba85f1d28d6edbcbc3bc3f906650ceeedab3b5c81370f6d5d498966057ace",
-  "notes": "Update button: the settings panel shows when a newer version is on GitHub and installs it with one click."
+  "version": "2.1.1",
+  "sha256": "f916d08ac8d67bdeb840afcdd05196cbe2c536f8057e29dc26c9773954d44922",
+  "notes": "Much lighter on the PC, and fixes for album art, joined keys and the installer."
 }

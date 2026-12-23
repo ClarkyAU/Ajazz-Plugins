@@ -51,7 +51,7 @@ if ($Step -eq 'Start') {
 $dest = Join-Path $PluginsDir $folder
 $backup = Join-Path $work 'backup'
 $appFilter = {
-    $_.Path -and $_.Path -match 'StreamDock|Stream Dock|HotSpot' -and $_.ProcessName -match 'Stream ?Dock'
+    $_.Path -and $_.ProcessName -match '^Stream ?Dock( |$)'
 }
 $app = Get-Process -ErrorAction SilentlyContinue | Where-Object $appFilter | Select-Object -First 1
 $appExe = if ($app) { $app.Path } else { $null }

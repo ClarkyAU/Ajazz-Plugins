@@ -12,7 +12,7 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - Volume and mute use keybd_event.
 
 ## Cover colour
-- Shrink the cover to about 640 px, count pixels in hue bins, use the strongest bin.
+- Shrink the cover to 64 x 64, count pixels in hue bins, use the strongest bin.
 
 ## Now Playing 2.0.0 (com.clarkyau.nowplaying) decisions
 - One action per key type (Album Art, Track Info, Time, Progress Bar, six buttons); the panel shows only that type's options. Owner complained when settings were mixed.
@@ -23,15 +23,21 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - Migration: the installer converts pages that use `dev.nowplaying.deck.*` or `com.clarkyau.nowplaying.display` keys, backs up the page in the plugin's `migration-backup` folder, and removes the old plugin only when no page still uses it. Node (`src/migrate.js`) and PowerShell (`install.ps1`) versions must stay identical; a test compares them.
 - Installed on the PC 2026-10-24 by writing files straight into the plugin folder and the Music page manifest.
 
+## Running lean (2.1.1)
+- Owner wants the plugin to run as lean as possible (said in chat, 2026-12-24).
+- Parsing and drawing an SVG costs about 5 ms for a text key; copying ready pixels and compressing them costs a fraction of that. So `raster.js` keeps "sheets" (a whole name, the whole cover) and `keyPng` only copies parts of them. Sheets, widths and borrowed fonts are dropped at every new song.
+- Scrolling runs only while something is playing. When paused, the current pass finishes and then no timer runs.
+- Tried and dropped, no measurable gain: lazy WebAssembly compilation, smaller V8 or .NET heaps, leaving out the C# compile in `media.ps1`. Most of the helper's memory is Windows PowerShell itself.
+
 ## Updates from GitHub (2.1.0)
 - Owner chose an Update button over fully automatic updates (said in chat, 2026-12-24).
 - **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `node tools/make-manifest.js`, `npm run package`, commit, push.
 - Never change a zip that has been pushed: installed copies compare its sha256. Raise the version instead.
 - The download address is built from the version, never read from `latest.json`. The sha256 catches damage, not a hacked GitHub account: keep two-factor sign-in on.
-- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because `install.ps1` stops every process with that ID on its command line.
+- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because the 2.1.0 and older `install.ps1` stopped every process with that ID on its command line. Newer ones only stop Node and PowerShell running a file inside the plugin folder.
 - PowerShell started with Node's `detached` does nothing (no console). A short PowerShell runs `Start-Process -WindowStyle Hidden` instead; that survives the software closing.
 - 2.0.1 and older have no Update button: install 2.1.0 once by hand.
-- Not confirmed on the real PC yet: the step where the real Ajazz software is closed and opened again.
+- `install.ps1` closing and reopening the real software worked on the owner's PC (2.1.0, 2026-12-24). A real update through the button is not confirmed yet.
 
 ## Now Playing 2.0.1 decisions
 - Owner only wants player apps, not browsers (said in chat, 2026-12-22). `Get-PlayerSession` uses Windows' current session unless it is on the ignore list, then any other player, playing first. With only an ignored app open, play/next/previous do nothing, because a media key would control that app.

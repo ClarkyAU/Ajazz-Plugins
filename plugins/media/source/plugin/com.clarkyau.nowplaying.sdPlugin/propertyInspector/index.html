@@ -216,7 +216,7 @@
       : kind === 'progress' ? 'Neighbouring Progress Bar keys in a row share one bar and one look.'
       : 'Neighbouring Track Info keys work together, and joined keys share one look. On Automatic one row shows title + artist; with two rows, the top shows the title and the next the artist.';
     var n = state.sameKind || 1;
-    $('allHint').textContent = 'Copies this key\'s look to all ' + n + ' ' + KIND_PLURAL[kind] + ' keys' + (kind === 'control' ? '' : ' (not what each shows)') + '.';
+    $('allHint').textContent = 'Copies this key\'s look to all ' + n + ' ' + KIND_PLURAL[kind] + ' keys' + (kind === 'control' ? '' : ' (not what each shows or does)') + '.';
     document.querySelectorAll('.seg[data-key]').forEach(function (seg) {
       var v = String(K[seg.dataset.key]);
       seg.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
@@ -226,17 +226,19 @@
     document.querySelectorAll('#keyLayout button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === G.keyLayout); });
   }
 
-  // Joined keys are drawn with one look, so show that look here.
+  // Joined keys are drawn with one look, so show that look here (but never over a
+  // colour that is still being picked).
   function applyShared() {
-    if (state.shared) for (var k in state.shared) K[k] = state.shared[k];
+    if (state.shared && !colourTimer) for (var k in state.shared) K[k] = state.shared[k];
   }
 
-  var saveTimer = null;
+  var saveTimer = null, colourTimer = null;
   function save(now) {
     if (state.shared) for (var k in state.shared) state.shared[k] = K[k];
     send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'settings', settings: K } });
+    var copy = JSON.parse(JSON.stringify(K));
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () { send({ event: 'setSettings', context: uuid, payload: K }); }, now ? 0 : 200);
+    saveTimer = setTimeout(function () { send({ event: 'setSettings', context: uuid, payload: copy }); }, now ? 0 : 200);
   }
   function set(key, value) { if (K[key] === value) return; K[key] = value; render(); save(true); }
 
@@ -248,10 +250,9 @@
       set(seg.dataset.key, v);
     });
   });
-  var colourTimer = null;
   document.querySelectorAll('input[data-key]').forEach(function (el) {
-    el.addEventListener('input', function () { K[el.dataset.key] = el.value; clearTimeout(colourTimer); colourTimer = setTimeout(function () { save(false); }, 120); });
-    el.addEventListener('change', function () { K[el.dataset.key] = el.value; save(true); });
+    el.addEventListener('input', function () { K[el.dataset.key] = el.value; clearTimeout(colourTimer); colourTimer = setTimeout(function () { colourTimer = null; save(false); }, 120); });
+    el.addEventListener('change', function () { clearTimeout(colourTimer); colourTimer = null; K[el.dataset.key] = el.value; save(true); });
   });
   $('applyAll').addEventListener('click', function () {
     send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'applyAll', settings: K } });
@@ -299,7 +300,7 @@
     socket.onmessage = function (e) {
       var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
       var p = msg.payload || {};
-      if (msg.event === 'didReceiveSettings') { K = withDefaults(p.settings); applyShared(); render(); }
+      if (msg.event === 'didReceiveSettings') { if (!colourTimer) K = withDefaults(p.settings); applyShared(); render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { G = { keyLayout: (p.settings && p.settings.keyLayout) || 'auto' }; render(); }
       else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { state = p; applyShared(); if (p.globals) G = p.globals; render(); }
     };

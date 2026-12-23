@@ -3,11 +3,8 @@
  * Now Playing (com.clarkyau.nowplaying) - plugin for the Ajazz AKP153E,
  * running inside the Stream Dock software's own Node.js.
  *
- * Actions:
- *   Now Playing   - album art, title, artist, album, player, time, progress.
- *                   Neighbouring keys join into one display; each key has a
- *                   "Shows" choice (Automatic picks from its position).
- *   Play / Pause, Previous, Next, Volume Down, Volume Up, Mute.
+ * Actions: Album Art, Track Info, Time, Progress Bar (neighbouring keys join
+ * into one display), Play / Pause, Previous, Next, Volume Down / Up, Mute.
  *
  * Track info comes from Windows' own media controls (media.ps1), so it works
  * with Spotify, Apple Music etc. without any sign-in. Web browsers are ignored.
@@ -24,7 +21,7 @@ const { Updater } = require('./update');
 const { version: VERSION } = require('../package.json');
 const {
   ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, LOOK_KEYS, SHARED_KEYS,
-  cleanKeySettings, cleanGlobals, parseColor
+  cleanKeySettings, cleanGlobals, sameSettings, parseColor
 } = require('./settings');
 
 const PLUGIN_DIR = process.env.NOWPLAYING_PLUGIN_DIR || path.resolve(__dirname, '..');
@@ -100,7 +97,7 @@ function toPhysical(device, column, row) {
 // ---------------------------------------------------------------------------
 // Connection to the Stream Dock software
 // ---------------------------------------------------------------------------
-const ws = new WebSocket(`ws://127.0.0.1:${PORT}`);
+const ws = new WebSocket(`ws://127.0.0.1:${PORT}`, { perMessageDeflate: false }); // same PC: compressing only costs time
 ws.on('open', () => {
   ws.send(JSON.stringify({ event: REGISTER_EVENT, uuid: PLUGIN_UUID }));
   ws.send(JSON.stringify({ event: 'getGlobalSettings', context: PLUGIN_UUID }));
@@ -121,7 +118,7 @@ function send(obj) {
 // Keys
 // ---------------------------------------------------------------------------
 const keys = new Map();     // context -> key
-const lastSvg = new Map();  // context -> last SVG drawn (skip unchanged images)
+const lastDrawn = new Map(); // context -> what was drawn last (skip unchanged images)
 let piContext = null;
 
 const actionOf = (uuid) => {
@@ -147,16 +144,16 @@ function handleHostEvent(msg) {
         reportedCol: c.column | 0, reportedRow: c.row | 0, col: pos.col, row: pos.row,
         resolved: null, span: null
       });
-      lastSvg.delete(context);
+      lastDrawn.delete(context);
       log(`key ${action} at column ${pos.col + 1}, row ${pos.row + 1}${pos.col >= 5 ? ' (side screen)' : ''} (reported ${c.column},${c.row})`);
       // Save cleaned settings so the panel always sees the full set.
-      if (JSON.stringify(p.settings || {}) !== JSON.stringify(settings)) send({ event: 'setSettings', context, payload: settings });
+      if (!sameSettings(p.settings, settings)) send({ event: 'setSettings', context, payload: settings });
       scheduleRender();
       break;
     }
     case 'willDisappear':
       keys.delete(context);
-      lastSvg.delete(context);
+      lastDrawn.delete(context);
       scrollingKeys.delete(context);
       scheduleRender();
       break;
@@ -165,7 +162,7 @@ function handleHostEvent(msg) {
       break;
     case 'didReceiveSettings': {
       const k = keys.get(context);
-      if (k) { k.settings = cleanKeySettings(k.action, msg.payload && msg.payload.settings); lastSvg.delete(context); scheduleRender(); }
+      if (k) { k.settings = cleanKeySettings(k.action, msg.payload && msg.payload.settings); lastDrawn.delete(context); scheduleRender(); }
       break;
     }
     case 'didReceiveGlobalSettings':
@@ -205,7 +202,7 @@ function handleHostEvent(msg) {
       if (msg.device && msg.deviceInfo) deviceInfo.set(String(msg.device), msg.deviceInfo);
       // falls through
     case 'systemDidWakeUp':
-      lastSvg.clear();
+      lastDrawn.clear();
       scheduleRender();
       break;
     default:
@@ -215,14 +212,14 @@ function handleHostEvent(msg) {
 
 function applyGlobals(input) {
   const next = cleanGlobals(input);
-  if (JSON.stringify(next) === JSON.stringify(G)) return;
+  if (next.keyLayout === G.keyLayout) return;
   G = next;
   for (const k of keys.values()) {
     const pos = toPhysical(k.device, k.reportedCol, k.reportedRow);
     k.col = pos.col; k.row = pos.row;
   }
   log('key positions: ' + G.keyLayout);
-  lastSvg.clear();
+  lastDrawn.clear();
   scheduleRender();
 }
 
@@ -241,13 +238,13 @@ function shareLook(k, before) {
     if (o === k || !keys.has(o.context)) continue;
     const merged = { ...o.settings };
     for (const key of changed) merged[key] = k.settings[key];
-    if (JSON.stringify(merged) === JSON.stringify(o.settings)) continue;
+    if (sameSettings(merged, o.settings)) continue;
     o.settings = merged;
     send({ event: 'setSettings', context: o.context, payload: o.settings });
   }
 }
 
-// "Use on all ... keys": copies this key's look (not what it shows or joining)
+// "Use on all ... keys": copies this key's look (not what it shows or does, or joining)
 // to every key of the same kind; all six buttons count as one kind.
 function applyToAll(k, settings) {
   const sameKind = (o) => (CONTROLS.includes(k.action) ? CONTROLS.includes(o.action) : o.action === k.action);
@@ -258,7 +255,7 @@ function applyToAll(k, settings) {
     for (const key of LOOK_KEYS) if (key in merged && settings[key] !== undefined) merged[key] = settings[key];
     o.settings = cleanKeySettings(o.action, merged);
     send({ event: 'setSettings', context: o.context, payload: o.settings });
-    lastSvg.delete(o.context);
+    lastDrawn.delete(o.context);
     n++;
   }
   log(`copied the look to ${n} ${CONTROLS.includes(k.action) ? 'button' : k.action} key(s)`);
@@ -292,7 +289,7 @@ function onKeyDown(context) {
     return;
   }
   pressedUntil.set(context, Date.now() + 180);
-  lastSvg.delete(context);
+  lastDrawn.delete(context);
   scheduleRender();
   setTimeout(() => { pressedUntil.delete(context); scheduleRender(); }, 220);
   if (k.action === 'playpause') togglePlayPause();
@@ -310,19 +307,42 @@ function togglePlayPause() {
 // ---------------------------------------------------------------------------
 const SPEED = { slow: 40, normal: 70, fast: 120 }; // pixels per second
 const HOLD_MS = 1800;
+const FRAME_MS = 160;
 const scrollingKeys = new Map(); // context -> longest scroll time (ms) on that key
-let cycle = { start: Date.now(), length: HOLD_MS, fresh: true };
+let passStart = Date.now();      // hold still, move once, then start the next pass
+let resting = false;             // the last pass is over and nothing is playing
+let scrollTimer = null;
+const newPass = () => { passStart = Date.now(); resting = false; };
 
-// A new song: hold still, then scroll. (The length of the first pass is filled
-// in once the keys have been drawn and we know how far the text has to move.)
-function restartScroll() { cycle = { start: Date.now(), length: HOLD_MS, fresh: true }; }
+// Runs only while something scrolls. When the music is not playing, names finish
+// their pass and then rest, so an idle deck costs nothing.
+function keepScrolling() {
+  if (scrollTimer || !scrollingKeys.size) return;
+  if (resting) {
+    if (media.state.status !== 'playing') return;
+    newPass();
+  }
+  scrollTimer = setTimeout(scrollFrame, Math.min(HOLD_MS, Math.max(FRAME_MS, passStart + HOLD_MS - Date.now())));
+}
+function scrollFrame() {
+  scrollTimer = null;
+  for (const context of [...scrollingKeys.keys()]) {
+    const k = keys.get(context);
+    if (k) drawKey(k);
+  }
+  if (Date.now() > passStart + HOLD_MS + Math.max(0, ...scrollingKeys.values()) + 200) {
+    if (media.state.status === 'playing') newPass();
+    else resting = true;
+  }
+  keepScrolling();
+}
 
 function offsetFn(k, durations) {
   const speed = SPEED[k.settings.scroll] || 0;
   return (id, loop) => {
     if (!speed) return 0;
     durations.push((loop / speed) * 1000);
-    const t = Date.now() - cycle.start - HOLD_MS;
+    const t = Date.now() - passStart - HOLD_MS;
     if (t <= 0) return 0;
     const off = (t * speed) / 1000;
     return off >= loop ? 0 : off;
@@ -423,13 +443,20 @@ function buildKey(k) {
   return out;
 }
 
+const NONE = [];
+function sameLook(a, b) {
+  if (!a || a.svg !== b.svg) return false;
+  const la = a.layers || NONE, lb = b.layers || NONE;
+  return la.length === lb.length && la.every((l, i) => l.svg === lb[i].svg && l.y === lb[i].y && l.fadeL === lb[i].fadeL && l.fadeR === lb[i].fadeR && l.xs.join() === lb[i].xs.join());
+}
+
 function drawKey(k) {
   let out;
   try { out = buildKey(k); } catch (e) { log('draw error', k.action, k.resolved, e.stack || String(e)); return; }
-  if (lastSvg.get(k.context) === out.svg) return;
-  lastSvg.set(k.context, out.svg);
+  if (sameLook(lastDrawn.get(k.context), out)) return;
+  lastDrawn.set(k.context, out);
   let image;
-  try { image = raster.toDataUrl(out.svg); } catch (e) { log('render error', k.action, k.resolved, e.message); return; }
+  try { image = 'data:image/png;base64,' + raster.keyPng(out).toString('base64'); } catch (e) { log('render error', k.action, k.resolved, e.message); return; }
   send({ event: 'setImage', context: k.context, payload: { image, target: 0 } });
   trace({ context: k.context, action: k.action, resolved: k.resolved, col: k.col, row: k.row, texts: out.texts, image });
 }
@@ -455,25 +482,9 @@ function scheduleRender() {
     if (!ready) return;
     resolveLayout();
     for (const k of keys.values()) drawKey(k);
+    keepScrolling();
   }, 30);
 }
-
-// Scrolling frames (only the keys that scroll) and the shared clock.
-const FRAME_MS = 160;
-const frameTimer = setInterval(() => {
-  if (!ready || !scrollingKeys.size) return;
-  const now = Date.now();
-  if (now >= cycle.start + cycle.length) {
-    const longest = HOLD_MS + Math.max(0, ...scrollingKeys.values()) + 200;
-    if (cycle.fresh) cycle = { start: cycle.start, length: longest, fresh: false }; // keep going, no second pause
-    else cycle = { start: now, length: longest, fresh: false };
-  }
-  if (now < cycle.start + HOLD_MS - FRAME_MS) return; // holding still
-  for (const context of [...scrollingKeys.keys()]) {
-    const k = keys.get(context);
-    if (k) drawKey(k);
-  }
-}, FRAME_MS);
 
 // Time and progress move once a second while playing.
 const clockTimer = setInterval(() => {
@@ -488,7 +499,7 @@ const clockTimer = setInterval(() => {
 // ---------------------------------------------------------------------------
 const media = new Media({ dir: HELPER_DIR, log });
 media.on('state', ({ trackChanged }) => {
-  if (trackChanged) { restartScroll(); log(`now: ${media.state.status} - ${prettyApp(media.state.app) || 'no player'}`); }
+  if (trackChanged) { newPass(); raster.forget(); log(`now: ${media.state.status} - ${prettyApp(media.state.app) || 'no player'}`); }
   scheduleRender();
 });
 media.on('art', () => scheduleRender());
@@ -548,13 +559,12 @@ let ready = false;
 raster.init(ASSET_DIR).then(() => {
   ready = true;
   scheduleRender();
-}).catch((e) => log('could not start the renderer: ' + (e.stack || e)));
-media.start();
+}).catch((e) => log('could not start the renderer: ' + (e.stack || e))).then(() => media.start());
 updater.start();
 setTimeout(() => removeOldPlugin(), 5000);
 
 function shutdown() {
-  clearInterval(frameTimer);
+  clearTimeout(scrollTimer);
   clearInterval(clockTimer);
   media.stop();
   setTimeout(() => process.exit(0), 200);

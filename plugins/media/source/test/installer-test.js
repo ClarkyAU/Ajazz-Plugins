@@ -9,7 +9,8 @@ const { execFileSync } = require('child_process');
 const { migrateProfile } = require('../src/migrate');
 
 const ROOT = path.resolve(__dirname, '..');
-const PWSH = process.env.PWSH || 'pwsh';
+const PWSH = process.env.PWSH || (process.platform === 'win32' ? 'powershell' : 'pwsh');
+process.env.PSExecutionPolicyPreference = 'Bypass';
 let failures = 0;
 const check = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) failures++; };
 
@@ -83,5 +84,39 @@ for (const [pos, a] of Object.entries(expected2.Actions)) {
   if (pick(a) !== pick(b)) { same2 = false; console.log('    differs at', pos, pick(a), '\n             vs', pick(b)); }
 }
 check(/Moved 9 key/.test(out2) && same2, 'current v2 page: 9 keys become Album Art / Track Info / Time / Progress Bar, same as the Node migration');
+// a page that cannot be read: the old version stays, because its keys may be there
+const t3 = setup();
+fs.writeFileSync(path.join(t3.other, 'manifest.json'), '{"Actions":{"0,0":{"UUID":"dev.nowplaying.deck.art","Settings":{"":1}} BROKEN');
+const out3 = run(t3.pkg, t3.plugins);
+check(/Skipped/.test(out3) && fs.existsSync(t3.old), 'the previous version is kept when a page had to be skipped');
+// a file in use: the installed version stays complete
+if (process.platform === 'win32') {
+  const dest = path.join(t3.plugins, 'com.clarkyau.nowplaying.sdPlugin');
+  const list = () => fs.readdirSync(dest, { recursive: true }).sort().join();
+  const files = list();
+  const q = (s) => `'${s.replace(/'/g, "''")}'`;
+  const locked = `$f=[IO.File]::Open(${q(path.join(dest, 'plugin', 'media.ps1'))},'Open','Read','None'); & ${q(path.join(t3.pkg, 'install.ps1'))} -PluginsDir ${q(t3.plugins)} -NoRestart -Yes; $c=$LASTEXITCODE; $f.Close(); exit $c`;
+  let code = 0;
+  try { execFileSync(PWSH, ['-NoProfile', '-Command', locked], { encoding: 'utf8' }); } catch (e) { code = e.status; }
+  check(code === 1 && list() === files && !fs.existsSync(dest + '.new') && !fs.existsSync(dest + '.old'), 'when a file is in use, the install fails and the old version stays complete');
+  // cut off halfway last time: the old folder's backups are not lost
+  fs.mkdirSync(path.join(dest, 'migration-backup'), { recursive: true });
+  fs.writeFileSync(path.join(dest, 'migration-backup', 'keep.txt'), 'x');
+  fs.renameSync(dest, dest + '.old');
+  run(t3.pkg, t3.plugins);
+  check(fs.existsSync(path.join(dest, 'migration-backup', 'keep.txt')) && !fs.existsSync(dest + '.old'), 'an install that was cut off is repaired by the next one');
+  // which programs are closed (made-up process lists; nothing is really stopped)
+  const probe = `$ErrorActionPreference='Stop'; $ast=[Management.Automation.Language.Parser]::ParseFile(${q(path.join(ROOT, 'installer', 'install.ps1'))},[ref]$null,[ref]$null)
+$ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -like 'Select-*'},$true) | % { Invoke-Expression $_.Extent.Text }
+$data='C:\\U\\Roaming\\HotSpot\\StreamDock'; $dest="$data\\plugins\\com.clarkyau.nowplaying.sdPlugin"; $oldDir="$data\\plugins\\dev.nowplaying.deck.sdPlugin"
+$mk={param($n,$p) [pscustomobject]@{ProcessName=$n;Path=$p}}
+$a=Select-AppProcess @((& $mk 'Stream Dock AJAZZ' 'C:\\PF\\Stream Dock AJAZZ Global\\Stream Dock AJAZZ.exe'),(& $mk 'node20' 'C:\\PF\\Stream Dock AJAZZ Global\\node\\node20.exe'),(& $mk 'app' "$data\\plugins\\x\\app.exe"),(& $mk 'esbuild' 'C:\\U\\My Drive\\Stream Dock\\esbuild.exe'),(& $mk 'System' $null)) $data
+$c={param($i,$n,$l) [pscustomobject]@{ProcessId=$i;Name=$n;CommandLine=$l}}
+$b=Select-PluginProcess @((& $c 1 'node20.exe' "node20 $($dest.Replace('\\','/'))/plugin/index.js"),(& $c 2 'powershell.exe' "powershell -File $dest\\plugin\\media.ps1"),(& $c 3 'notepad.exe' "notepad $dest\\README.txt"),(& $c 4 'node.exe' 'node server.js com.clarkyau.nowplaying'),(& $c 5 'powershell.exe' "powershell -File C:\\T\\update.ps1 -PluginsDir $data\\plugins"))
+"$(@($a.all).ProcessName -join '|') / $(@($a.exes).Count) / $(@($b).ProcessId -join '|')"`.replace(/\\\\/g, '\\');
+  const got = execFileSync(PWSH, ['-NoProfile', '-Command', probe], { encoding: 'utf8' }).trim();
+  check(got === 'Stream Dock AJAZZ|node20|app / 1 / 1|2', 'only the software, its plugins and this plugin are closed (' + got + ')');
+}
+for (const x of [t, t2, t3]) fs.rmSync(x.base, { recursive: true, force: true });
 console.log(failures ? `${failures} installer check(s) FAILED` : 'All installer checks passed');
 process.exit(failures ? 1 : 0);
