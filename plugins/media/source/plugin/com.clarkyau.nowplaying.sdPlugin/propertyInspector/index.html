@@ -190,8 +190,8 @@
         'Keys side by side showing the same thing work as one display; long names scroll across them.';
     }
     $('joinHint').textContent = kind === 'art' ? 'Neighbouring Album Art keys share one big picture.'
-      : kind === 'progress' ? 'Neighbouring Progress Bar keys in a row share one bar.'
-      : 'Neighbouring Track Info keys work together. On Automatic one row shows title + artist; with two rows, the top shows the title and the next the artist.';
+      : kind === 'progress' ? 'Neighbouring Progress Bar keys in a row share one bar and one look.'
+      : 'Neighbouring Track Info keys work together, and joined keys share one look. On Automatic one row shows title + artist; with two rows, the top shows the title and the next the artist.';
     var n = state.sameKind || 1;
     $('allHint').textContent = 'Copies this key\'s look to all ' + n + ' ' + KIND_PLURAL[kind] + ' keys' + (kind === 'control' ? '' : ' (not what each shows)') + '.';
     document.querySelectorAll('.seg[data-key]').forEach(function (seg) {
@@ -203,8 +203,14 @@
     document.querySelectorAll('#keyLayout button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === G.keyLayout); });
   }
 
+  // Joined keys are drawn with one look, so show that look here.
+  function applyShared() {
+    if (state.shared) for (var k in state.shared) K[k] = state.shared[k];
+  }
+
   var saveTimer = null;
   function save(now) {
+    if (state.shared) for (var k in state.shared) state.shared[k] = K[k];
     send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'settings', settings: K } });
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () { send({ event: 'setSettings', context: uuid, payload: K }); }, now ? 0 : 200);
@@ -263,9 +269,9 @@
     socket.onmessage = function (e) {
       var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
       var p = msg.payload || {};
-      if (msg.event === 'didReceiveSettings') { K = withDefaults(p.settings); render(); }
+      if (msg.event === 'didReceiveSettings') { K = withDefaults(p.settings); applyShared(); render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { G = { keyLayout: (p.settings && p.settings.keyLayout) || 'auto' }; render(); }
-      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { state = p; if (p.globals) G = p.globals; render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { state = p; applyShared(); if (p.globals) G = p.globals; render(); }
     };
   };
   window.connectSocket = window.connectElgatoStreamDeckSocket;

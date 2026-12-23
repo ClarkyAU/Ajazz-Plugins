@@ -2,8 +2,9 @@ NOW PLAYING - plugin for the Ajazz AKP153E (Ajazz / Stream Dock software)
 Plugin ID: com.clarkyau.nowplaying   Author: clarkyau
 
 Album art, track title, artist, album, player, time and a progress bar on your
-keys, plus media buttons. Works with Spotify, web browsers, Apple Music and any
-player that shows in the Windows volume popup. No sign-in needed.
+keys, plus media buttons. Works with Spotify, Apple Music and other player
+apps that show in the Windows volume popup. No sign-in needed. Web browsers and
+chat apps are ignored (the list is $ignoredApps in plugin\media.ps1).
 
 INSTALL
 1. Extract the zip (right-click > Extract All).

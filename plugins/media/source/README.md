@@ -6,7 +6,7 @@ Neighbouring Album Art / Progress Bar keys share one graphic; Track Info keys
 side by side form a strip where long names scroll across the keys (the one
 place text may cross keys, at the owner's request). Track info comes from Windows'
 own media controls (`media.ps1`, built-in PowerShell), so it works with
-Spotify, browsers, Apple Music, etc. with no sign-in.
+Spotify, Apple Music, etc. with no sign-in. Browsers are ignored.
 
 End users only need the build zip (extract, run `install.bat`).
 

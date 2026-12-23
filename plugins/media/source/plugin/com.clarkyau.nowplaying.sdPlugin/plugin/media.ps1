@@ -9,11 +9,16 @@
 # Accepts one command per line on stdin:
 #   playpause | next | prev | volup | voldown | mute
 #
-# Works with any player that integrates with Windows media controls
-# (Spotify, browsers, Apple Music, foobar2000, VLC, etc.). No login needed.
+# Works with any player app that integrates with Windows media controls
+# (Spotify, Apple Music, foobar2000, VLC, etc.). No login needed.
+# Web browsers and chat apps are ignored; see $ignoredApps.
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+
+# Apps that are never shown or controlled, matched against the Windows app ID.
+# Firefox, Zen and other Mozilla-based browsers register as a 16-digit code.
+$ignoredApps = '^[0-9A-F]{16}$|chrome|chromium|msedge|microsoftedge|firefox|mozilla|zen\.exe|zen-?browser|opera|brave|vivaldi|librewolf|waterfox|floorp|thebrowsercompany|arc\.exe|duckduckgo|iexplore|telegram|whatsapp|discord'
 
 $out = [Console]::Out
 function Emit($obj) {
@@ -71,6 +76,40 @@ $miGetInputStreamAt = [Windows.Storage.Streams.IRandomAccessStream].GetMethod('G
 $ciDataReader = [Windows.Storage.Streams.DataReader].GetConstructor([Type[]]@([Windows.Storage.Streams.IInputStream]))
 $miDispose = [System.IDisposable].GetMethod('Dispose')
 
+# The session to show: Windows' current one if it is a player app, otherwise
+# another player app, preferring one that is playing.
+function Get-PlayerSession {
+    $current = $manager.GetCurrentSession()
+    if ($null -eq $current) { return $null }
+    if ($current.SourceAppUserModelId -notmatch $ignoredApps) { return $current }
+    $first = $null
+    foreach ($s in $manager.GetSessions()) {
+        if ($null -eq $s -or $s.SourceAppUserModelId -match $ignoredApps) { continue }
+        if ($s.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing') { return $s }
+        if ($null -eq $first) { $first = $s }
+    }
+    return $first
+}
+
+# The plugin reads JPEG and PNG; anything else Windows can open becomes PNG.
+function Convert-Art([byte[]]$bytes) {
+    if ($bytes.Length -gt 4 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xD8) -or ($bytes[0] -eq 0x89 -and $bytes[1] -eq 0x50))) { return ,$bytes }
+    try {
+        Add-Type -AssemblyName PresentationCore, WindowsBase
+        $in = New-Object System.IO.MemoryStream (,$bytes)
+        $decoder = [System.Windows.Media.Imaging.BitmapDecoder]::Create($in, 'None', 'OnLoad')
+        $encoder = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
+        $encoder.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($decoder.Frames[0]))
+        $png = New-Object System.IO.MemoryStream
+        $encoder.Save($png)
+        return ,$png.ToArray()
+    }
+    catch {
+        Emit @{ type = 'error'; message = "Could not convert the album art: $($_.Exception.Message)" }
+        return ,$bytes
+    }
+}
+
 function Read-Art($props) {
     $ref = $props.Thumbnail
     if ($null -eq $ref) { return $null }
@@ -108,8 +147,10 @@ function Send-Command($cmd) {
         'voldown' { [NowPlaying.Keys]::Tap(0xAE); return }
         'mute'    { [NowPlaying.Keys]::Tap(0xAD); return }
     }
-    $session = $manager.GetCurrentSession()
+    $session = Get-PlayerSession
     if ($null -eq $session) {
+        # Only an ignored app is open: a media key would control that instead.
+        if ($null -ne $manager.GetCurrentSession()) { return }
         # Nothing registered with Windows: fall back to the keyboard media keys.
         switch ($cmd) {
             'playpause' { [NowPlaying.Keys]::Tap(0xB3) }
@@ -146,7 +187,7 @@ while ($true) {
     }
 
     try {
-        $session = $manager.GetCurrentSession()
+        $session = Get-PlayerSession
         if ($null -eq $session) {
             $state = [ordered]@{ type = 'state'; status = 'none'; title = ''; artist = ''; album = ''; app = ''; duration = 0; position = 0; updated = 0 }
             $trackKey = ''
@@ -194,6 +235,7 @@ while ($true) {
             # Players often publish the new title before the new artwork, so keep
             # re-checking the artwork for a few seconds after every track change.
             $artAttempts = 12
+            $artRead = $false
             if ($trackKey -eq '') {
                 $lastArtHash = ''
                 Emit @{ type = 'art'; key = ''; mime = ''; data = '' }
@@ -203,7 +245,15 @@ while ($true) {
 
         if ($artAttempts -gt 0 -and $null -ne $props) {
             $artAttempts--
-            $art = Read-Art $props
+            try { $art = Read-Art $props; $artRead = $true }
+            catch {
+                # Every try failed: clear the cover rather than keep the last song's.
+                if ($artAttempts -eq 0 -and -not $artRead) {
+                    $lastArtHash = ''
+                    Emit @{ type = 'art'; key = $trackKey; mime = ''; data = '' }
+                }
+                throw
+            }
             $hash = if ($null -eq $art) { 'none' } else { [BitConverter]::ToString($md5.ComputeHash($art.bytes)) }
             if ($hash -ne $lastArtHash) {
                 $lastArtHash = $hash
@@ -211,7 +261,7 @@ while ($true) {
                     Emit @{ type = 'art'; key = $trackKey; mime = ''; data = '' }
                 }
                 else {
-                    Emit @{ type = 'art'; key = $trackKey; mime = $art.mime; data = [Convert]::ToBase64String($art.bytes) }
+                    Emit @{ type = 'art'; key = $trackKey; mime = $art.mime; data = [Convert]::ToBase64String((Convert-Art $art.bytes)) }
                 }
             }
         }
@@ -220,7 +270,7 @@ while ($true) {
         # Media sessions can vanish mid-call when a player closes; report at most every 10 s.
         if (([DateTime]::Now - $lastErrorAt).TotalSeconds -gt 10) {
             $lastErrorAt = [DateTime]::Now
-            Emit @{ type = 'error'; message = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))" }
+            Emit @{ type = 'error'; message = "$($_.Exception.GetBaseException().Message) (line $($_.InvocationInfo.ScriptLineNumber))" }
         }
     }
 

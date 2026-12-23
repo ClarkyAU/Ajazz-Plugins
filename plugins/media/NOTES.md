@@ -23,6 +23,12 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - Migration: the installer converts pages that use `dev.nowplaying.deck.*` or `com.clarkyau.nowplaying.display` keys, backs up the page in the plugin's `migration-backup` folder, and removes the old plugin only when no page still uses it. Node (`src/migrate.js`) and PowerShell (`install.ps1`) versions must stay identical; a test compares them.
 - Installed on the PC 2026-10-24 by writing files straight into the plugin folder and the Music page manifest.
 
+## Now Playing 2.0.1 decisions
+- Owner only wants player apps, not browsers (said in chat, 2026-12-22). `Get-PlayerSession` uses Windows' current session unless it is on the ignore list, then any other player, playing first. With only an ignored app open, play/next/previous do nothing, because a media key would control that app.
+- Firefox-based browsers (Firefox, Zen) register as a 16-digit code, for example Zen = F0DC299D809B9700, so any such code is ignored.
+- resvg gets Windows fonts only for keys that need them, so normal keys draw as fast as before.
+- Position is kept as an anchor (position + time). A status change without a new position carries on from what is shown.
+
 ## Known issues / not yet confirmed on hardware
 - Scrolling across the two Track Info keys, side screen, cover art from each app.
 - The plugin log after the first restart was not read.

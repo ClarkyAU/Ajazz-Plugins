@@ -18,7 +18,11 @@ class Media extends EventEmitter {
     this.proc = null;
     this.buffer = '';
     this.restartDelay = 2000;
+    this.restartTimer = null;
     this.stopping = false;
+    this.anchor = null;            // { position, at }: where the song was, and when
+    this.reportedStatus = 'none';  // last status Windows gave (state.status may be ahead of it)
+    this.confirmTimer = null;
     this.state = { ...EMPTY };
     this.receivedAt = Date.now();
     this.art = null;      // { href, width, height }
@@ -27,6 +31,8 @@ class Media extends EventEmitter {
   }
 
   start() {
+    clearTimeout(this.restartTimer);
+    this.restartTimer = null;
     let cmd = 'powershell.exe';
     let args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(this.dir, 'media.ps1')];
     if (process.env.NOWPLAYING_FAKE_HELPER) { // tests: a pretend media source
@@ -42,13 +48,20 @@ class Media extends EventEmitter {
     proc.stderr.setEncoding('utf8');
     proc.stderr.on('data', (chunk) => this.log('helper stderr: ' + chunk.trim().slice(0, 400)));
     proc.stdin.on('error', () => {});
-    proc.on('error', (e) => this.log('media helper failed to start: ' + e.message));
-    proc.on('exit', (code) => {
+    let ended = false;
+    const onEnd = (code) => {
+      if (ended) return;
+      ended = true;
       if (this.proc === proc) this.proc = null;
       if (this.stopping) return;
       this.restartDelay = Date.now() - startedAt > 60000 ? 2000 : Math.min(this.restartDelay * 2, 30000);
       this.log(`media helper stopped (code ${code}), restarting in ${this.restartDelay / 1000}s`);
-      setTimeout(() => this.start(), this.restartDelay);
+      this.restartTimer = setTimeout(() => this.start(), this.restartDelay);
+    };
+    proc.on('exit', onEnd);
+    proc.on('error', (e) => {
+      this.log('media helper error: ' + e.message);
+      if (proc.pid === undefined) onEnd('not started'); // never ran, so no exit event
     });
     this.log('media helper started');
   }
@@ -75,7 +88,10 @@ class Media extends EventEmitter {
         duration: Number(msg.duration) || 0, position: Number(msg.position) || 0, updated: Number(msg.updated) || 0
       };
       const trackChanged = next.title !== prev.title || next.artist !== prev.artist || next.app !== prev.app;
+      this.updateAnchor(prev, next, trackChanged);
       this.state = next;
+      this.reportedStatus = next.status;
+      clearTimeout(this.confirmTimer);
       this.receivedAt = Date.now();
       if (next.status === 'none' && prev.status !== 'none') this.setArt(null);
       this.emit('state', { trackChanged });
@@ -98,7 +114,7 @@ class Media extends EventEmitter {
           this.accent = accentFromImage(img);
           this.art = artHref(buf, img);
         } else {
-          this.log('album art is in a format the plugin cannot read');
+          this.log('album art is in a format the plugin cannot read (starts with ' + buf.subarray(0, 12).toString('hex') + ')');
         }
       } catch (e) {
         this.log('could not read the album art: ' + e.message);
@@ -111,21 +127,58 @@ class Media extends EventEmitter {
   // Position now, counting on from the last report while playing.
   timeline() {
     const s = this.state;
-    if (!(s.duration > 0)) return { known: false, position: 0, duration: 0, status: s.status };
-    let pos = s.position;
+    if (!(s.duration > 0) || !this.anchor) return { known: false, position: 0, duration: 0, status: s.status };
+    let pos = this.anchor.position;
     if (s.status === 'playing') {
-      const since = s.updated > 0 ? Date.now() - s.updated : Date.now() - this.receivedAt;
+      const since = Date.now() - this.anchor.at;
       if (since > 0 && since < 6 * 3600 * 1000) pos += since / 1000;
     }
     return { known: true, position: Math.min(Math.max(pos, 0), s.duration), duration: s.duration, status: s.status };
   }
 
+  // Players report the position only now and then, often not on pause or
+  // resume. If a report brings no new position, carry on from what is shown.
+  updateAnchor(prev, next, trackChanged) {
+    const fresh = !this.anchor || trackChanged || next.position !== prev.position ||
+      next.updated !== prev.updated || next.duration !== prev.duration;
+    if (fresh) this.anchor = { position: next.position, at: next.updated > 0 ? next.updated : Date.now() };
+    else if (next.status !== prev.status) this.holdPosition();
+  }
+
+  holdPosition() {
+    if (this.anchor) this.anchor = { position: this.timeline().position, at: Date.now() };
+  }
+
+  setStatus(status) {
+    if (this.state.status === status) return;
+    this.holdPosition();
+    this.state.status = status;
+  }
+
+  // Shows the new state at once; goes back if the player does not follow.
+  togglePlayPause() {
+    this.command('playpause');
+    const s = this.state.status;
+    if (s === 'none') return;
+    this.setStatus(s === 'playing' ? 'paused' : 'playing');
+    clearTimeout(this.confirmTimer);
+    this.confirmTimer = setTimeout(() => {
+      if (this.state.status === this.reportedStatus) return;
+      this.setStatus(this.reportedStatus);
+      this.emit('state', { trackChanged: false });
+    }, 2500);
+  }
+
   command(cmd) {
-    if (this.proc && this.proc.stdin.writable) this.proc.stdin.write(cmd + '\n');
+    // Do not wait for the restart delay when a key is pressed.
+    if (!this.proc && !this.stopping) this.start();
+    if (this.proc && this.proc.stdin && this.proc.stdin.writable) this.proc.stdin.write(cmd + '\n');
   }
 
   stop() {
     this.stopping = true;
+    clearTimeout(this.restartTimer);
+    clearTimeout(this.confirmTimer);
     if (this.proc) { try { this.proc.stdin.end(); this.proc.kill(); } catch (_) { /* ignore */ } }
   }
 }

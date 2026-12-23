@@ -9,7 +9,8 @@ const assert = require('assert');
 const { PNG } = require('pngjs');
 const { runScenario, node20 } = require('./mock-host');
 const layout = require('../src/layout');
-const { fromV1, fromV2, cleanKeySettings } = require('../src/settings');
+const { fromV1, fromV2, cleanKeySettings, LOOK_KEYS } = require('../src/settings');
+const { Media } = require('../src/media');
 const { migrateProfile, oldSettingsFromLog } = require('../src/migrate');
 const raster = require('../src/raster');
 
@@ -151,6 +152,51 @@ function units() {
 }
 
 // ---------------------------------------------------------------------------
+// Player state, app filter and fonts
+// ---------------------------------------------------------------------------
+async function mediaChecks() {
+  console.log('Player state, app filter and fonts');
+  const mk = () => { const m = new Media({ dir: '.', log: () => {} }); m.command = () => {}; return m; };
+  const near = (a, b) => Math.abs(a - b) < 1;
+  const now = Date.now();
+  const msg = (status, position, updated) => ({ type: 'state', status, title: 'a', duration: 3600, position, updated });
+
+  let m = mk();
+  m.onMessage(msg('paused', 100, now - 600000)); m.togglePlayPause();
+  const pressed = m.timeline().position;
+  m.onMessage(msg('playing', 100, now - 600000));
+  check(near(pressed, 100) && near(m.timeline().position, 100), 'resuming after a long pause does not jump forward');
+  m = mk();
+  m.onMessage(msg('playing', 100, now - 60000)); m.togglePlayPause();
+  const paused = m.timeline().position;
+  m.onMessage(msg('paused', 100, now - 60000));
+  check(near(paused, 160) && near(m.timeline().position, 160), 'pausing does not jump back to the last report');
+  m.onMessage(msg('paused', 30, now));
+  check(near(m.timeline().position, 30), 'a new position from the player is used');
+  m = mk();
+  m.onMessage(msg('playing', 5, now)); m.togglePlayPause();
+  const flipped = m.state.status;
+  await new Promise((r) => setTimeout(r, 2700));
+  check(flipped === 'paused' && m.state.status === 'playing', 'the play/pause icon goes back when the player ignores the press');
+
+  const ps = fs.readFileSync(path.join(ROOT, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin/media.ps1'), 'utf8');
+  const ignored = new RegExp(/\$ignoredApps = '([^']+)'/.exec(ps)[1], 'i');
+  const browsers = ['F0DC299D809B9700', '308046B0AF4A39CB', 'Chrome', 'MSEdge', 'Microsoft.MicrosoftEdge.Stable_8wekyb3d8bbwe!App', 'firefox.exe', 'Brave', 'OperaStable', 'Vivaldi'];
+  const players = ['Spotify.exe', 'SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', 'AppleInc.AppleMusicWin_nzyj5cx40ttqa!App', 'Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic', 'foobar2000.exe', 'vlc.exe', 'MusicBee.exe', 'TIDAL.exe', 'com.squirrel.Deezer.Deezer'];
+  check(browsers.every((a) => ignored.test(a)), 'browsers are ignored');
+  check(players.every((a) => !ignored.test(a)), 'player apps are not ignored');
+  check(!LOOK_KEYS.includes('time'), '"Use on all keys" does not copy time left / time played');
+
+  await raster.init(path.join(ROOT, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin/assets'));
+  if (process.platform !== 'win32') { console.log('  skip other scripts: needs the Windows fonts'); return; }
+  const draw = (t) => raster.toPng(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><text x="10" y="90" font-family="${raster.FONT}" font-size="40" fill="white">${t}</text></svg>`).toString('base64');
+  // Without a font every letter is the same "?" box, so two different letters look alike.
+  for (const [name, a, b] of [['Cyrillic', '\u0416', '\u0424'], ['Japanese', '\u3042', '\u306c'], ['Chinese', '\u5468', '\u6770'], ['Korean', '\uc0ac', '\ub791']]) {
+    check(draw(a) !== draw(b), `${name} letters are drawn`);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Deck scenarios
 // ---------------------------------------------------------------------------
 const OTHERS = [{ col: 2, row: 2, raw: true, label: 'Scene Shift' }, { col: 5, row: 0, raw: true, label: 'World Time' }, { col: 5, row: 1, raw: true, label: 'Info board' }];
@@ -230,11 +276,23 @@ async function scenarios() {
   check(res.oldPluginRemoved === true, 'previous version (dev.nowplaying.deck) is removed once no page uses it');
   res = await runScenario({ name: 'old-kept', keys: music.slice(0, 2), snapshots: [6200], oldPlugin: true, oldKeysOnPage: true });
   check(res.oldPluginRemoved === false && /still has keys/.test(res.log), 'previous version is kept while a page still uses its keys');
+  res = await runScenario({ name: 'old-unsure', keys: music.slice(0, 2), snapshots: [6200], oldPlugin: true, noProfiles: true });
+  check(res.oldPluginRemoved === false, 'previous version is kept when the profiles cannot be read');
+
+  // 7. A look change on one joined key goes to the others
+  const pair = [{ action: 'info', col: 0, row: 0 }, { action: 'info', col: 1, row: 0 }, { action: 'info', col: 3, row: 0 }];
+  res = await runScenario({ name: 'joined-look', keys: pair, snapshots: [1800],
+    events: [{ at: 1000, panel: 1 }, { at: 1200, settings: 1, value: { ...cleanKeySettings('info', {}), size: 'large', press: 'next' } }] });
+  quirkCheck(res);
+  const saved = res.sent.filter((m) => m.event === 'setSettings' && m.payload.size === 'large');
+  check(saved.length === 1 && saved[0].context === 'ctx0' && saved[0].payload.press === 'playpause', 'joined Track Info keys share one look, but not what pressing does');
+  check(res.sent.some((m) => m.event === 'sendToPropertyInspector' && m.payload.shared && m.payload.shared.size === 'medium'), 'the settings panel is told the shared look');
   return previews;
 }
 
 (async () => {
   units();
+  await mediaChecks();
   const previews = await scenarios();
   console.log(`\nPreviews in test/out: ${previews.join(', ')}`);
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed');

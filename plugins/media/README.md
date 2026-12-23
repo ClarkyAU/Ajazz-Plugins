@@ -1,9 +1,9 @@
 # Media (Now Playing)
 
-A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows what is playing on your PC: album art, title and artist, time, a progress bar and media buttons. It reads Windows' own media controls, so it works with Spotify, web browsers, Apple Music and any player that shows in the Windows volume popup. **No sign-in and nothing to install.**
+A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows what is playing on your PC: album art, title and artist, time, a progress bar and media buttons. It reads Windows' own media controls, so it works with Spotify, Apple Music and other player apps that show in the Windows volume popup. Web browsers and chat apps are ignored. **No sign-in and nothing to install.**
 
 - **Plugin ID:** `com.clarkyau.nowplaying`
-- **Version:** 2.0.0 (24 Oct 2026)
+- **Version:** 2.0.1 (24 Dec 2026)
 - **Needs:** Windows 10 or newer and the Ajazz software 3.10.188.226 or newer. It runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 
 The plugin only reads what is playing and sends play/pause, next, previous, volume and mute presses.
@@ -36,7 +36,7 @@ Example layout:
 
 ## Install
 
-Use the **build zip** in `releases/` (`com.clarkyau.nowplaying-2.0.0.zip`).
+Use the **build zip** in `releases/` (`com.clarkyau.nowplaying-2.0.1.zip`).
 
 1. Extract the zip (right-click, Extract All).
 2. Double-click `install.bat`. It closes the Ajazz software, installs the plugin and starts the software again.

@@ -33,7 +33,7 @@ function reported(col, row) {
  * keys: [{ action, col, row, settings, raw }]   (raw: col/row already as reported)
  * events: [{ at, keyDown: index } | { at, settings: index, value }]
  */
-function runScenario({ name, keys, globals = {}, env = {}, snapshots = [1500], events = [], oldPlugin = false, oldKeysOnPage = false }) {
+function runScenario({ name, keys, globals = {}, env = {}, snapshots = [1500], events = [], oldPlugin = false, oldKeysOnPage = false, noProfiles = false }) {
   return new Promise((resolve, reject) => {
     // <work>/StreamDock/plugins/<this plugin> and <work>/StreamDock/profiles, like the real folders
     const work = path.join(fs.mkdtempSync(path.join(os.tmpdir(), `np-${name}-`)), 'StreamDock', 'plugins');
@@ -43,6 +43,7 @@ function runScenario({ name, keys, globals = {}, env = {}, snapshots = [1500], e
     const profiles = path.join(path.dirname(work), 'profiles', 'TEST.sdProfile');
     fs.mkdirSync(profiles, { recursive: true });
     fs.writeFileSync(path.join(profiles, 'manifest.json'), JSON.stringify({ Actions: { '0,0': { UUID: oldKeysOnPage ? 'dev.nowplaying.deck.art' : `${ID}.display` } } }, null, 4));
+    if (noProfiles) fs.rmSync(path.dirname(profiles), { recursive: true });
     if (oldPlugin) {
       const old = path.join(work, 'dev.nowplaying.deck.sdPlugin');
       fs.mkdirSync(old);

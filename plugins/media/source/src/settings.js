@@ -37,7 +37,10 @@ const DEFAULTS = {
 const defaultsFor = (action) => DEFAULTS[action] || DEFAULTS.control;
 
 // Settings that "Use on all ... keys" copies (not what a key shows or joining).
-const LOOK_KEYS = ['size', 'scroll', 'titleColor', 'artistColor', 'background', 'press', 'time', 'style', 'color', 'customColor'];
+const LOOK_KEYS = ['size', 'scroll', 'titleColor', 'artistColor', 'background', 'press', 'style', 'color', 'customColor'];
+
+// Joined keys are drawn with one look, so these are kept the same across them.
+const SHARED_KEYS = { info: ['size', 'scroll', 'titleColor', 'artistColor', 'background'], progress: ['background'] };
 
 function parseColor(v) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(v || '').trim());
@@ -100,6 +103,6 @@ function fromV2(settings, resolved) {
 }
 
 module.exports = {
-  ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, INFO_SHOWS, LOOK_KEYS, DEFAULTS,
+  ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, INFO_SHOWS, LOOK_KEYS, SHARED_KEYS, DEFAULTS,
   defaultsFor, cleanKeySettings, cleanGlobals, fromV1, fromV2, parseColor, toHex
 };

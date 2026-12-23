@@ -10,7 +10,7 @@
  *   Play / Pause, Previous, Next, Volume Down, Volume Up, Mute.
  *
  * Track info comes from Windows' own media controls (media.ps1), so it works
- * with Spotify, browsers, Apple Music etc. without any sign-in.
+ * with Spotify, Apple Music etc. without any sign-in. Web browsers are ignored.
  */
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ const render = require('./render');
 const layout = require('./layout');
 const { Media, prettyApp } = require('./media');
 const {
-  ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, LOOK_KEYS,
+  ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, LOOK_KEYS, SHARED_KEYS,
   cleanKeySettings, cleanGlobals, parseColor
 } = require('./settings');
 
@@ -173,7 +173,9 @@ function handleHostEvent(msg) {
       const p = msg.payload || {};
       const k = keys.get(context);
       if (p.type === 'settings' && k) {
+        const before = k.settings;
         k.settings = cleanKeySettings(k.action, p.settings);
+        shareLook(k, before);
         scheduleRender();
       } else if (p.type === 'applyAll' && k) {
         applyToAll(k, p.settings || {});
@@ -215,6 +217,27 @@ function applyGlobals(input) {
   scheduleRender();
 }
 
+// Keys joined into one strip or bar are drawn with one look, so a change made
+// on any of them goes to all of them.
+function joinedBox(k) {
+  const box = k.action === 'info' ? k.strip : k.action === 'progress' ? k.span : null;
+  return box && box.keys.length > 1 ? box : null;
+}
+function shareLook(k, before) {
+  const box = joinedBox(k);
+  if (!box) return;
+  const changed = SHARED_KEYS[k.action].filter((key) => k.settings[key] !== before[key]);
+  if (!changed.length) return;
+  for (const o of box.keys) {
+    if (o === k || !keys.has(o.context)) continue;
+    const merged = { ...o.settings };
+    for (const key of changed) merged[key] = k.settings[key];
+    if (JSON.stringify(merged) === JSON.stringify(o.settings)) continue;
+    o.settings = merged;
+    send({ event: 'setSettings', context: o.context, payload: o.settings });
+  }
+}
+
 // "Use on all ... keys": copies this key's look (not what it shows or joining)
 // to every key of the same kind; all six buttons count as one kind.
 function applyToAll(k, settings) {
@@ -239,9 +262,11 @@ function sendPanelState() {
   if (!k) return;
   const groupSize = DISPLAYS.includes(k.action) ? [...keys.values()].filter((o) => o.group === k.group && o.action === k.action).length : 1;
   const sameKind = [...keys.values()].filter((o) => (CONTROLS.includes(k.action) ? CONTROLS.includes(o.action) : o.action === k.action)).length;
+  const box = joinedBox(k);
+  const shared = box ? Object.fromEntries(SHARED_KEYS[k.action].map((key) => [key, box.leader.settings[key]])) : null;
   send({
     event: 'sendToPropertyInspector', action: `${ID}.${k.action}`, context: k.context,
-    payload: { type: 'state', resolved: k.resolved, groupSize, stripSize: k.strip ? k.strip.keys.length : 1, sameKind, side: k.col >= 5, globals: G }
+    payload: { type: 'state', resolved: k.resolved, groupSize, stripSize: k.strip ? k.strip.keys.length : 1, sameKind, shared, side: k.col >= 5, globals: G }
   });
 }
 
@@ -266,11 +291,7 @@ function onKeyDown(context) {
 }
 
 function togglePlayPause() {
-  media.command('playpause');
-  // Flip the icon straight away; the real state follows a moment later.
-  const s = media.state;
-  if (s.status === 'playing') s.status = 'paused';
-  else if (s.status !== 'none') s.status = 'playing';
+  media.togglePlayPause();
   scheduleRender();
 }
 
@@ -468,18 +489,19 @@ media.on('art', () => scheduleRender());
 // ---------------------------------------------------------------------------
 // True while any profile page still has keys of the previous version (they
 // haven't been moved yet - install.bat does that), so it must not be removed.
+// Anything that cannot be read counts as "keys remain", so nothing is deleted on a guess.
 function oldKeysRemain() {
   const profiles = path.join(path.dirname(path.dirname(PLUGIN_DIR)), 'profiles');
   let found = false;
   const walk = (dir, depth) => {
     if (found || depth > 3) return;
     let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { found = true; return; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p, depth + 1);
       else if (e.name === 'manifest.json') {
-        try { if (fs.readFileSync(p, 'utf8').includes(`"${OLD_ID}.`)) { found = true; return; } } catch (_) { /* skip */ }
+        try { if (fs.readFileSync(p, 'utf8').includes(`"${OLD_ID}.`)) { found = true; return; } } catch (_) { found = true; return; }
       }
     }
   };
@@ -493,7 +515,7 @@ function removeOldPlugin(attempt = 0) {
     const man = JSON.parse(fs.readFileSync(path.join(OLD_DIR, 'manifest.json'), 'utf8'));
     if (!JSON.stringify(man.Actions || []).includes(OLD_ID)) return;
     if (oldKeysRemain()) {
-      log('the previous version (dev.nowplaying.deck) still has keys on a profile page, so it is kept; run install.bat to move them');
+      log('the previous version (dev.nowplaying.deck) still has keys on a profile page (or the profiles could not be read), so it is kept; run install.bat to move them');
       return;
     }
     fs.rmSync(OLD_DIR, { recursive: true, force: true });

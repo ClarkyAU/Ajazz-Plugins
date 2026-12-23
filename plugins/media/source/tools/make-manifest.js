@@ -22,7 +22,7 @@ const manifest = {
   SDKVersion: 1,
   Author: 'clarkyau',
   Name: 'Now Playing',
-  Description: 'Album art, track info, time and progress across your keys, plus media controls. Works with Spotify, browsers and any player in the Windows volume popup - no sign-in.',
+  Description: 'Album art, track info, time and progress across your keys, plus media controls. Works with Spotify and other player apps in the Windows volume popup (not web browsers) - no sign-in.',
   Icon: 'static/plugin.png',
   Category: 'Now Playing',
   CategoryIcon: 'static/plugin.png',

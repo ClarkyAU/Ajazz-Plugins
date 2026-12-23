@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2.0.1 - 2026-12-24
+
+- Only player apps are shown and controlled. Web browsers and chat apps (Telegram, WhatsApp, Discord) are ignored; the list is `$ignoredApps` in `media.ps1`.
+- Titles in Japanese, Chinese, Korean, Cyrillic, Greek, Arabic, Hebrew, Thai and other scripts are drawn with Windows fonts instead of "?" boxes. Emoji show in one colour.
+- Covers that are not JPEG or PNG are converted when Windows can open them. A cover that cannot be read no longer leaves the previous song's cover up.
+- Time and progress no longer jump when pausing or resuming.
+- The play/pause icon goes back after 2.5 s if the player ignores the press.
+- Joined Track Info and Progress Bar keys share one look: changing one changes them all.
+- "Use on all keys" no longer copies time left / time played.
+- Pressing a key while the Windows helper is down restarts it at once instead of losing the press.
+- The old `dev.nowplaying.deck` folder is kept when the profiles cannot be read.
+- Source: `npm install` works on Windows (the Linux Node used by the tests is now optional).
+
 ## 2.0.0 - 2026-10-24
 
 Rebuilt to the project rules under the new ID `com.clarkyau.nowplaying`, after "settings are mixed across keys" and "text scrolling across keys doesn't work" feedback.
