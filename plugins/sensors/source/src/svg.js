@@ -4,10 +4,10 @@
 // and spaces at the start/end of a text run are stripped (so we position runs ourselves).
 
 const FONT = "Segoe UI, Inter, Arial, sans-serif";
+const K = 144; // size of a key
 
 const C = {
   bg: "rgb(11,12,15)",
-  panel: "rgb(21,23,28)",
   track: "rgb(36,39,46)",
   grid: "rgb(30,33,39)",
   line: "rgb(54,58,67)",
@@ -49,21 +49,22 @@ function esc(s) {
     .trim();
 }
 
-// Approximate Segoe UI advance widths (em units).
+// Approximate widths of Segoe UI's characters (em units).
+const widths = {};
+function charWidth(ch) {
+  if (/[ilI.,:;'|!]/.test(ch)) return 0.28;
+  if (/[fjrt()\[\]]/.test(ch)) return 0.36;
+  if (/[mwMW@]/.test(ch)) return 0.86;
+  if (/[A-Z]/.test(ch)) return 0.64;
+  if (/[0-9]/.test(ch)) return 0.6;
+  if (ch === " ") return 0.27;
+  if (ch === "°") return 0.4;
+  if (ch === "…") return 0.8;
+  return ch.charCodeAt(0) > 11904 ? 1 : 0.53;
+}
 function textWidth(str, size, bold) {
   let w = 0;
-  for (const ch of String(str)) {
-    if (/[ilI.,:;'|!]/.test(ch)) w += 0.28;
-    else if (/[fjrt()\[\]]/.test(ch)) w += 0.36;
-    else if (/[mwMW@]/.test(ch)) w += 0.86;
-    else if (/[A-Z]/.test(ch)) w += 0.64;
-    else if (/[0-9]/.test(ch)) w += 0.6;
-    else if (ch === " ") w += 0.27;
-    else if (ch === "°") w += 0.4;
-    else if (ch === "…") w += 0.8;
-    else if (ch.charCodeAt(0) > 11904) w += 1;
-    else w += 0.53;
-  }
+  for (const ch of String(str)) w += widths[ch] || (widths[ch] = charWidth(ch));
   return w * size * (bold ? 1.06 : 1);
 }
 
@@ -81,11 +82,9 @@ function fitSize(str, size, maxWidth, bold, min = 19) {
   return s;
 }
 
-function text(x, y, str, { size = 22, fill = C.text, weight = 600, anchor = "start", opacity } = {}) {
+function text(x, y, str, { size = 22, fill = C.text, weight = 600, anchor = "start" } = {}) {
   const s = esc(str);
-  if (!s) return "";
-  const op = opacity != null ? ` fill-opacity="${opacity}"` : "";
-  return `<text x="${r(x)}" y="${r(y)}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${op} text-anchor="${anchor}">${s}</text>`;
+  return s && `<text x="${r(x)}" y="${r(y)}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${s}</text>`;
 }
 
 // Percent sign drawn as shapes (a "%" character would blank the key).
@@ -128,73 +127,59 @@ function richWidth(segs, size = 22, weight = 600) {
   }, 0);
 }
 
-function rect(x, y, w, h, fill, { rx = 0, opacity, stroke, sw } = {}) {
-  const op = opacity != null ? ` fill-opacity="${opacity}"` : "";
-  const st = stroke ? ` stroke="${stroke}" stroke-width="${sw || 1}"` : "";
-  return `<rect x="${r(x)}" y="${r(y)}" width="${r(Math.max(0, w))}" height="${r(Math.max(0, h))}" rx="${rx}" ry="${rx}" fill="${fill}"${op}${st}/>`;
+function rect(x, y, w, h, fill, rx = 0) {
+  return `<rect x="${r(x)}" y="${r(y)}" width="${r(Math.max(0, w))}" height="${r(Math.max(0, h))}" rx="${rx}" ry="${rx}" fill="${fill}"/>`;
 }
 
-function circle(cx, cy, rad, fill, { opacity, stroke, sw } = {}) {
-  const op = opacity != null ? ` fill-opacity="${opacity}"` : "";
-  const st = stroke ? ` stroke="${stroke}" stroke-width="${sw || 1}"` : "";
-  return `<circle cx="${r(cx)}" cy="${r(cy)}" r="${r(rad)}" fill="${fill}"${op}${st}/>`;
-}
-
-function line(x1, y1, x2, y2, stroke, sw = 2, opacity) {
-  const op = opacity != null ? ` stroke-opacity="${opacity}"` : "";
-  return `<line x1="${r(x1)}" y1="${r(y1)}" x2="${r(x2)}" y2="${r(y2)}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${op}/>`;
+function circle(cx, cy, rad, fill) {
+  return `<circle cx="${r(cx)}" cy="${r(cy)}" r="${r(rad)}" fill="${fill}"/>`;
 }
 
 // Segmented meter: the "vitals" bar used under big numbers.
-function meter(x, y, w, h, frac, color, { segs = 10, gap = 3, track = C.track } = {}) {
-  frac = Math.max(0, Math.min(1, Number(frac) || 0));
+function meter(x, y, w, h, frac, color) {
+  const segs = 10;
+  const gap = 3;
   const sw = (w - gap * (segs - 1)) / segs;
-  const lit = frac * segs;
+  const lit = Math.max(0, Math.min(1, Number(frac) || 0)) * segs;
   let out = "";
   for (let i = 0; i < segs; i++) {
     const sx = x + i * (sw + gap);
-    out += rect(sx, y, sw, h, track, { rx: 2 });
+    out += rect(sx, y, sw, h, C.track, 2);
     const part = Math.max(0, Math.min(1, lit - i));
-    if (part > 0.04) out += rect(sx, y, sw * part, h, color, { rx: 2 });
+    if (part > 0.04) out += rect(sx, y, sw * part, h, color, 2);
   }
   return out;
 }
 
-function bar(x, y, w, h, frac, color, { track = C.track } = {}) {
+function bar(x, y, w, h, frac, color) {
   frac = Math.max(0, Math.min(1, Number(frac) || 0));
   const rx = Math.min(h / 2, 4);
-  let out = rect(x, y, w, h, track, { rx });
-  if (frac > 0.005) out += rect(x, y, Math.max(h, w * frac), h, color, { rx });
-  return out;
+  return rect(x, y, w, h, C.track, rx) + (frac > 0.005 ? rect(x, y, Math.max(h, w * frac), h, color, rx) : "");
 }
 
-// Area + line chart. values may contain null/NaN gaps (drawn as breaks).
+// Area + line chart. NaN values are gaps. Only what lies on the key (0 to 144) is drawn, with a point on either side.
 function spark(x, y, w, h, values, color, { max, min = 0, fillOpacity = 0.18, sw = 3 } = {}) {
-  const n = values ? values.length : 0;
-  if (n < 2) return "";
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (!finite.length) return "";
-  const top = max != null ? max : Math.max(...finite, 1e-9);
+  const last = values.length - 1;
+  if (last < 1) return "";
+  const top = max != null ? max : Math.max(...values.filter(Number.isFinite), 1e-9);
   const span = Math.max(1e-9, top - min);
   let out = "";
   let run = [];
   const flush = () => {
-    if (run.length >= 2) {
+    if (run.length > 1) {
       const pts = run.map(([px, py]) => `${r(px)},${r(py)}`).join(" ");
-      const area = `${r(run[0][0])},${r(y + h)} ${pts} ${r(run[run.length - 1][0])},${r(y + h)}`;
-      if (fillOpacity > 0) out += `<polygon points="${area}" fill="${color}" fill-opacity="${fillOpacity}"/>`;
+      if (fillOpacity > 0) out += `<polygon points="${r(run[0][0])},${r(y + h)} ${pts} ${r(run[run.length - 1][0])},${r(y + h)}" fill="${color}" fill-opacity="${fillOpacity}"/>`;
       out += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
-    } else if (run.length === 1) {
-      out += circle(run[0][0], run[0][1], sw / 2 + 0.5, color);
-    }
+    } else if (run.length) out += circle(run[0][0], run[0][1], sw / 2 + 0.5, color);
     run = [];
   };
-  values.forEach((v, i) => {
-    if (!Number.isFinite(v)) return flush();
-    const px = x + (w * i) / (n - 1);
-    const fv = Math.max(0, Math.min(1, (v - min) / span));
-    run.push([px, y + h - fv * h]);
-  });
+  const from = Math.max(0, Math.floor(((-4 - x) * last) / w));
+  const to = Math.min(last, Math.ceil(((K + 4 - x) * last) / w));
+  for (let i = from; i <= to; i++) {
+    const v = values[i];
+    if (Number.isFinite(v)) run.push([x + (w * i) / last, y + h - Math.max(0, Math.min(1, (v - min) / span)) * h]);
+    else flush();
+  }
   flush();
   return out;
 }
@@ -217,8 +202,6 @@ const ICONS = {
   fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 0-7.5 3-7.5 2.5 0 3 3-1 6.5M14 12c4-1 7.5 0 7.5 3 0 2.5-3 3-6.5-1M12 14c1 4 0 7.5-3 7.5-2.5 0-3-3 1-6.5M10 12c-4 1-7.5 0-7.5-3 0-2.5 3-3 6.5 1"/>',
   gauge: '<path d="M3.5 17a9 9 0 1 1 17 0"/><path d="M12 13l4.5-5"/><circle cx="12" cy="13" r="1.4"/>',
   thermo: '<path d="M14 14.8V4.5a2.5 2.5 0 0 0-5 0v10.3a4.5 4.5 0 1 0 5 0z"/><path d="M11.5 10v7"/>',
-  flame: '<path d="M12 22c4 0 7-2.8 7-6.8 0-3.7-2.6-6-4.2-8.7-.5 2.2-1.6 3.4-2.8 4C12.3 7.6 10.9 4.4 8 2c.3 3.5-3 6.4-3 11.2C5 19.2 8 22 12 22z"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
   bars: '<path d="M5 20V10M10 20V4M15 20v-8M20 20V7"/>',
   pulse: '<path d="M22 12h-4l-3 8L9 4l-3 8H2"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -227,9 +210,7 @@ const ICONS = {
   volt: '<path d="M4 4l8 16 8-16"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
   warn: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.2h.01"/>',
-  off: '<circle cx="12" cy="12" r="9.5"/><path d="M5.5 5.5l13 13"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
-  stack: '<rect x="3" y="3" width="18" height="6" rx="1.5"/><rect x="3" y="15" width="18" height="6" rx="1.5"/><path d="M7 6h.01M7 18h.01"/>',
 };
 
 function icon(name, x, y, size, color, sw = 2) {
@@ -243,35 +224,24 @@ const LABEL = 22;
 
 // Key header: icon + upper-case label on the left, optional extra on the right.
 // The icon is dropped when the label would not fit next to it.
-function header(x, y, label, iconName, color, right, rightColor) {
+function header(label, iconName, color, right, rightColor = C.muted) {
   let out = "";
-  let rw = 0;
+  let end = 134;
   if (right) {
     const segs = typeof right === "string" ? [{ t: right }] : right;
-    rw = richWidth(segs, LABEL, 700) + 6;
-    out += rich(x + 134, y + 31, segs, { anchor: "end", size: LABEL, fill: rightColor || C.muted, weight: 700 });
+    end -= richWidth(segs, LABEL, 700) + 6;
+    out += rich(134, 31, segs, { anchor: "end", size: LABEL, fill: rightColor, weight: 700 });
   }
-  const lab = String(label || "").toUpperCase();
-  let lx = x + 10;
-  if (iconName && textWidth(lab, LABEL, true) <= x + 134 - rw - (x + 40)) {
-    out += icon(iconName, x + 9, y + 12, 23, color, 2.4);
-    lx = x + 39;
-  }
-  out += text(lx, y + 31, fit(lab, LABEL, x + 134 - rw - lx, true), { size: LABEL, fill: C.muted, weight: 700 });
-  return out;
+  const words = label.toUpperCase();
+  const roomForIcon = textWidth(words, LABEL, true) <= end - 40;
+  if (roomForIcon) out += icon(iconName, 9, 12, 23, color, 2.4);
+  const x = roomForIcon ? 39 : 10;
+  return out + text(x, 31, fit(words, LABEL, end - x, true), { size: LABEL, fill: C.muted, weight: 700 });
 }
 
-function wrapSvg(content, w = 144, h = 144, ox = 0, oy = 0) {
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
-    rect(0, 0, w, h, C.bg) +
-    (ox || oy ? `<g transform="translate(${-ox} ${-oy})">${content}</g>` : content) +
-    "</svg>"
-  );
-}
-
-function toDataUrl(svg) {
-  return "data:image/svg+xml;charset=utf8," + svg.replace(/#/g, "").replace(/%/g, "");
+// A whole key, as the data URL the software wants.
+function keyImage(content) {
+  return `data:image/svg+xml;charset=utf8,<svg xmlns="http://www.w3.org/2000/svg" width="${K}" height="${K}" viewBox="0 0 ${K} ${K}">${rect(0, 0, K, K, C.bg)}${content}</svg>`.replace(/[#%]/g, "");
 }
 
 // ---------------------------------------------------------------- colours from content
@@ -357,37 +327,4 @@ function fmtMhz(mhz) {
   return { value: String(Math.round(mhz)), unit: "MHz" };
 }
 
-module.exports = {
-  C,
-  FONT,
-  LABEL,
-  r,
-  esc,
-  text,
-  rich,
-  richWidth,
-  pctGlyph,
-  textWidth,
-  fit,
-  fitSize,
-  rect,
-  circle,
-  line,
-  meter,
-  bar,
-  spark,
-  icon,
-  ICONS,
-  header,
-  wrapSvg,
-  toDataUrl,
-  mix,
-  tempColor,
-  usageColor,
-  fmtBytes,
-  fmtRate,
-  fmtTemp,
-  fmtDuration,
-  fmtMhz,
-  trimZeros,
-};
+module.exports = { C, FONT, K, r, esc, text, rich, richWidth, textWidth, fit, fitSize, rect, circle, meter, bar, spark, icon, header, keyImage, tempColor, usageColor, fmtBytes, fmtRate, fmtTemp, fmtDuration, fmtMhz, trimZeros };

@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 1.4.0 (24 Dec 2026)
+- Much lighter: Windows is read without PowerShell, only for what your keys show, and far less data is sent to the deck.
+- `vitals.exe`, a small program that is part of the plugin, replaces the PowerShell helper (about 10 to 15 MB of memory instead of 46 MB). It no longer looks up network adapters every second or rebuilds its counters every 30 seconds.
+- LibreHardwareMonitor's settings file (370 KB) was read every second. It is now read only when it changes, and LibreHardwareMonitor is asked less often while it isn't running.
+- Joined keys and graphs: every key gets only its own part of the picture, about a quarter of the data.
+- Security: the LibreHardwareMonitor installer is checked before it runs as administrator, works in a folder only administrators can change, and compares its downloads with the checksums GitHub publishes.
+- Fixed: a connection to LibreHardwareMonitor that broke off halfway left the plugin waiting for ever.
+- Fixed: in Automatic, a press on the Setup key started LibreHardwareMonitor even when HWiNFO was already connected.
+- Fixed: the settings panel never showed where the readings come from. "n sensors (WMI)" didn't fit the key and is now "via Windows". A graphics card clock of 0 showed "No clock data".
+- Fixed: several slow leaks (sensors, processes and adapters that no longer exist were remembered).
+- Removed: `install.bat`, `uninstall.bat` and the PowerShell scripts for them, and duplicate files. The Ajazz Plugin Store and the Update button install the plugin.
+
 ## 1.3.0 (24 Dec 2026)
 - New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
 - The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.

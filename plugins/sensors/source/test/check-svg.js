@@ -1,14 +1,11 @@
 "use strict";
 // Checks one key image against the Ajazz renderer quirks and the readability rules.
-// Text is measured with a real font (Inter, which is a little wider than Segoe UI,
-// so the check errs on the safe side).
+// Text is measured with Segoe UI, the font the software uses.
 
 const { Resvg } = require("@resvg/resvg-js");
 
-const fs = require("fs");
-// Load just Inter (fast); fall back to system fonts when it is not installed.
-const INTER = ["Regular", "SemiBold", "Bold"].map((w) => `/usr/share/fonts/opentype/inter/Inter-${w}.otf`).filter((f) => fs.existsSync(f));
-const FONT_OPTS = { font: INTER.length ? { loadSystemFonts: false, fontFiles: INTER, defaultFontFamily: "Inter" } : { loadSystemFonts: true, defaultFontFamily: "Inter" } };
+const fontFiles = ["segoeui", "seguisb", "segoeuib"].map((f) => `C:/Windows/Fonts/${f}.ttf`);
+const FONT_OPTS = { font: { loadSystemFonts: false, fontFiles, defaultFontFamily: "Segoe UI" } };
 const measureCache = new Map();
 
 function measure(textEl) {
@@ -17,7 +14,7 @@ function measure(textEl) {
   let box = null;
   try {
     const bb = new Resvg(svg, FONT_OPTS).getBBox();
-    if (bb) box = { x: bb.x - 1000, y: bb.y - 200, w: bb.width, h: bb.height };
+    if (bb) box = { x: bb.x, y: bb.y, w: bb.width, h: bb.height };
   } catch (_) {}
   measureCache.set(textEl, box);
   return box;
@@ -55,14 +52,8 @@ function checkImage(url, { label = "" } = {}) {
     return problems;
   }
 
-  // the group offset of this key inside a joined display
-  let ox = 0;
-  let oy = 0;
-  const g = /<g transform="translate\((-?[\d.]+) (-?[\d.]+)\)">/.exec(svg);
-  if (g && svg.indexOf(g[0]) < 200) {
-    ox = -Number(g[1]);
-    oy = -Number(g[2]);
-  }
+  // only this key's own part of a wide graph is sent
+  for (const [, points] of svg.matchAll(/ points="([^"]*)"/g)) if (points.split(" ").some((p) => parseFloat(p) < -100 || parseFloat(p) > 244)) bad("draws a line far outside its key");
   const texts = svg.match(/<text\b[^>]*>.*?<\/text>/g) || [];
   for (const t of texts) {
     const size = Number((/font-size="([\d.]+)"/.exec(t) || [])[1]);
@@ -70,13 +61,9 @@ function checkImage(url, { label = "" } = {}) {
     for (const m of t.matchAll(/font-size="([\d.]+)"/g)) if (Number(m[1]) < 19) bad(`text "${content}" has ${m[1]}px text (minimum 19px)`);
     const box = measure(t);
     if (!box) continue;
-    // in key coordinates
-    const x1 = box.x - ox;
+    const { x: x1, y: y1 } = box;
     const x2 = x1 + box.w;
-    const y1 = box.y - oy;
     const y2 = y1 + box.h;
-    const visible = x2 > 0 && x1 < 144 && y2 > 0 && y1 < 144;
-    if (!visible) continue; // belongs to a neighbouring key of the same display
     const tol = 1.5;
     if (x1 < -tol || x2 > 144 + tol || y1 < -tol || y2 > 144 + tol) {
       bad(`text "${content}" (${size}px) runs outside its key: x ${x1.toFixed(1)}..${x2.toFixed(1)}, y ${y1.toFixed(1)}..${y2.toFixed(1)}`);
@@ -85,4 +72,4 @@ function checkImage(url, { label = "" } = {}) {
   return problems;
 }
 
-module.exports = { checkImage };
+module.exports = { checkImage, FONT_OPTS };

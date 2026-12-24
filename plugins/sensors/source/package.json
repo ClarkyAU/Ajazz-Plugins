@@ -1,6 +1,6 @@
 {
   "name": "com.clarkyau.sysvitals",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "System Vitals plugin for the Ajazz AKP153E (Stream Dock software)",
   "author": "clarkyau",

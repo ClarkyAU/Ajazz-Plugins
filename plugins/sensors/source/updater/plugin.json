@@ -4,15 +4,14 @@
   "name": "System Vitals",
   "repoFolder": "sensors",
   "versionFile": "manifest.json",
-  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html"],
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe", "plugin/vitals.exe"],
   "keep": ["plugin.log", "plugin.log.1"],
   "result": "update-result.json",
   "release": {
     "built": "dist",
     "code": "plugin",
     "panel": "pi",
-    "skip": ["runtime"],
-    "extra": { "README.txt": "scripts/README-install.txt" },
-    "testEnv": { "SYSVITALS_COLLECTOR": "[\"$NODE\",\"$SOURCE/test/fake-collector.js\",\"desktop\"]" }
+    "testEnv": { "SYSVITALS_COLLECTOR": "[\"$NODE\",\"$SOURCE/test/fake-collector.js\",\"desktop\"]" },
+    "old": { "files": ["plugin/update.ps1"] }
   }
 }

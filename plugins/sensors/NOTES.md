@@ -10,7 +10,7 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them. 
   NO CPU temp from it (32/33 unsupported).
 
 ## CPU temperature
-- Chosen: LibreHardwareMonitor (LHM). Alternative: HWiNFO. NOT [HW] yet (not tested on the PC).
+- Chosen: LibreHardwareMonitor (LHM). Alternative: HWiNFO. [HW] through its web server on port 8085, 251 sensors (2026-12-24). Log file and the Install button: not yet.
 - LHM 0.9.6, LibreHardwareMonitor.zip (the NET.10 build is a separate download).
 - No WMI. Two ways to read it:
   - /data.json from its web server (SensorId, Type, RawValue), or
@@ -32,8 +32,12 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them. 
 ## Gotchas
 - ACPI temperatures are fake on desktop boards: trust a value only if it changes.
 - Poll only the sensors that a key actually needs.
-- PDH rates need 2 samples before they mean anything; rebuild wildcard counters when adapters change; backfill history on start.
+- PDH rates need 2 samples before they mean anything; wildcard counters pick up new adapters and processes by themselves, so they never need rebuilding.
+- Listing network adapters through .NET costs more than all other readings together. Ask Windows for the byte counters only (`GetIfEntry2`) and list adapters when Windows says they changed.
+- The Ajazz software keeps what lies outside a key's picture, so every key gets only its own part of a joined picture.
+- Graphs keep their history while no key shows them (owner's choice, 2026-12-24): basic readings go on every second.
+- A script that will run as administrator must not be read from a folder other programs can change without checking it (1.4.0: SHA-256 built into the plugin).
 
 ## Updates from GitHub (1.3.0)
 - Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
-- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.
+- Installed copies read `latest.json` from the main branch, so pushing a new one to `main` is what publishes it. `npm run release` writes it together with both zips.

@@ -4,6 +4,7 @@
 
 const fs = require("fs");
 const { Resvg } = require("@resvg/resvg-js");
+const { FONT_OPTS } = require("./check-svg");
 
 const K = 144;
 const GAP = 28;
@@ -19,7 +20,7 @@ function deckSvg(keys, images, title) {
   const W = keyXY(5, 0).x + K + PAD;
   const H = keyXY(0, 2).y + K + PAD;
   let body = `<rect width="${W}" height="${H}" rx="26" fill="rgb(28,29,32)"/>`;
-  body += `<text x="${PAD}" y="${PAD + 14}" font-family="Inter" font-size="20" font-weight="700" fill="rgb(150,155,165)">${title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`;
+  body += `<text x="${PAD}" y="${PAD + 14}" font-family="Segoe UI" font-size="20" font-weight="700" fill="rgb(150,155,165)">${title.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text>`;
   const side = keyXY(5, 0);
   body += `<rect x="${side.x - 10}" y="${side.y - 10}" width="${K + 20}" height="${3 * K + 2 * GAP + 20}" rx="14" fill="rgb(18,19,21)"/>`;
   const taken = new Map();
@@ -47,8 +48,8 @@ function deckSvg(keys, images, title) {
 
 function writePreview(file, keys, images, title) {
   const svg = deckSvg(keys, images, title);
-  const png = new Resvg(svg, { font: { loadSystemFonts: true, defaultFontFamily: "Inter" }, fitTo: { mode: "zoom", value: 1 } }).render().asPng();
+  const png = new Resvg(svg, FONT_OPTS).render().asPng();
   fs.writeFileSync(file, png);
 }
 
-module.exports = { writePreview, deckSvg };
+module.exports = { writePreview };

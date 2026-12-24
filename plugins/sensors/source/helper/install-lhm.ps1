@@ -1,7 +1,8 @@
 # Installs or updates LibreHardwareMonitor for the System Vitals plugin, or with
-# -ConfigOnly just switches how it shares readings. Runs elevated (Windows asks
-# for permission once). Steps:
-#   1. Download the latest LibreHardwareMonitor.zip from its official GitHub releases
+# -ConfigOnly just switches how it shares readings. Runs as administrator (Windows
+# asks for permission once), see install() in src/lhm.js. Steps:
+#   1. Download the latest LibreHardwareMonitor.zip from its official GitHub releases,
+#      and check it against the checksum GitHub publishes with it
 #   2. Copy it to "C:\Program Files\LibreHardwareMonitor" (keeps an existing .config)
 #   3. Share readings the chosen way (-Mode):
 #        web: its web server for this PC only (127.0.0.1:<Port>), logging off
@@ -11,13 +12,13 @@
 #   4. Install PawnIO (signed driver LibreHardwareMonitor uses to read the CPU) if missing/old
 #   5. Start it at logon with a scheduled task (the same one its own "Run On Windows Startup" uses)
 #   6. Start it now
-# Progress is written as JSON to -StatusFile so the plugin can show it.
+# Everything it downloads or writes meanwhile is in a folder in Program Files, where
+# only administrators can change it. The plugin reads there how far this is (status.json).
 
 param(
     [int]$Port = 8085,
     [ValidateSet('web', 'log')][string]$Mode = 'web',
     [string]$User = '',
-    [string]$StatusFile = '',
     [switch]$ConfigOnly
 )
 
@@ -25,9 +26,19 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 function Write-Status([string]$step, [bool]$done = $false, [string]$err = '') {
-    if (-not $StatusFile) { return }
-    $o = @{ step = $step; done = $done; error = $err; at = [DateTime]::UtcNow.ToString('o') }
-    try { [IO.File]::WriteAllText($StatusFile, (ConvertTo-Json $o -Compress)) } catch { }
+    $o = @{ step = $step; done = $done; error = $err; at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+    try { [IO.File]::WriteAllText((Join-Path $work 'status.json'), (ConvertTo-Json $o -Compress)) } catch { }
+}
+
+# Downloads a file of the latest release of a GitHub project and gives its path.
+function Get-Download([string]$project, [string]$name) {
+    $release = Invoke-RestMethod -UseBasicParsing -Uri "https://api.github.com/repos/$project/releases/latest"
+    $asset = $release.assets | Where-Object { $_.name -eq $name }
+    if (-not $asset) { throw "$name was not found on GitHub" }
+    $file = Join-Path $work $name
+    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$project/releases/download/$($release.tag_name)/$name" -OutFile $file
+    if ($asset.digest -ne 'sha256:' + (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash) { throw "$name is not the file GitHub published" }
+    $file
 }
 
 function Stop-Lhm {
@@ -35,41 +46,39 @@ function Stop-Lhm {
     Start-Sleep -Milliseconds 800
 }
 
-$dest = Join-Path $env:ProgramFiles 'LibreHardwareMonitor'
-$work = Join-Path $env:ProgramFiles 'LibreHardwareMonitor.setup'
+$env:PSModulePath = "$PSHOME\Modules"   # only Windows' own, not what lies in the user's folders
+$dest = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'LibreHardwareMonitor'
+$work = "$dest.setup"
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
     New-Item -ItemType Directory -Path $work | Out-Null
 
-    if (-not $ConfigOnly) {
-    Write-Status 'Downloading LibreHardwareMonitor'
-    $zip = Join-Path $work 'LibreHardwareMonitor.zip'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/latest/download/LibreHardwareMonitor.zip' -OutFile $zip
-
-    Write-Status 'Unpacking'
-    $ex = Join-Path $work 'files'
-    Expand-Archive -LiteralPath $zip -DestinationPath $ex -Force
-    $exe = Get-ChildItem -LiteralPath $ex -Recurse -Filter 'LibreHardwareMonitor.exe' | Select-Object -First 1
-    if (-not $exe) { throw 'The download did not contain LibreHardwareMonitor.exe' }
-
-    Write-Status 'Copying to Program Files'
-    Get-Process -Name 'LibreHardwareMonitor' -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 800
-    New-Item -ItemType Directory -Force -Path $dest | Out-Null
     $cfgPath = Join-Path $dest 'LibreHardwareMonitor.config'
-    $oldCfg = $null
-    if (Test-Path -LiteralPath $cfgPath) { $oldCfg = [IO.File]::ReadAllText($cfgPath) }
-    Copy-Item -Path (Join-Path $exe.DirectoryName '*') -Destination $dest -Recurse -Force
-    if ($oldCfg) { [IO.File]::WriteAllText($cfgPath, $oldCfg) }
-    Get-ChildItem -LiteralPath $dest -Recurse -File | Unblock-File
-    }
-    else {
+    if ($ConfigOnly) {
         if (-not (Test-Path -LiteralPath (Join-Path $dest 'LibreHardwareMonitor.exe'))) { throw 'LibreHardwareMonitor is not installed in Program Files' }
         Write-Status 'Stopping LibreHardwareMonitor'
         Stop-Lhm
     }
-    $cfgPath = Join-Path $dest 'LibreHardwareMonitor.config'
+    else {
+        Write-Status 'Downloading LibreHardwareMonitor'
+        $zip = Get-Download 'LibreHardwareMonitor/LibreHardwareMonitor' 'LibreHardwareMonitor.zip'
+
+        Write-Status 'Unpacking'
+        $ex = Join-Path $work 'files'
+        Expand-Archive -LiteralPath $zip -DestinationPath $ex -Force
+        $exe = Get-ChildItem -LiteralPath $ex -Recurse -Filter 'LibreHardwareMonitor.exe' | Select-Object -First 1
+        if (-not $exe) { throw 'The download did not contain LibreHardwareMonitor.exe' }
+
+        Write-Status 'Copying to Program Files'
+        Stop-Lhm
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        $oldCfg = $null
+        if (Test-Path -LiteralPath $cfgPath) { $oldCfg = [IO.File]::ReadAllText($cfgPath) }
+        Copy-Item -Path (Join-Path $exe.DirectoryName '*') -Destination $dest -Recurse -Force
+        if ($oldCfg) { [IO.File]::WriteAllText($cfgPath, $oldCfg) }
+        Get-ChildItem -LiteralPath $dest -Recurse -File | Unblock-File
+    }
 
     Write-Status ($(if ($Mode -eq 'log') { 'Turning on its log file' } else { 'Turning on its web server' }))
     $xml = New-Object System.Xml.XmlDocument
@@ -116,8 +125,7 @@ try {
     }
     if (-not $pawnVersion -or $pawnVersion -lt [Version]'2.0.0.0') {
         Write-Status 'Installing PawnIO'
-        $setup = Join-Path $work 'PawnIO_setup.exe'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe' -OutFile $setup
+        $setup = Get-Download 'namazso/PawnIO.Setup' 'PawnIO_setup.exe'
         $sig = Get-AuthenticodeSignature -LiteralPath $setup
         if ($sig.Status -ne 'Valid') { throw "PawnIO setup is not properly signed ($($sig.Status)); not installing it" }
         $p = Start-Process -FilePath $setup -ArgumentList '-install', '-silent' -Wait -PassThru
@@ -157,5 +165,6 @@ catch {
     exit 1
 }
 finally {
+    Start-Sleep -Seconds 2   # the plugin reads the last status
     try { if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force } } catch { }
 }

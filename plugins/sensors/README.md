@@ -3,8 +3,8 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the 3-key side screen). It shows live readings from the PC the software runs on: CPU, memory, graphics card (NVIDIA, AMD and Intel, temperatures included), disks, network, battery, and any sensor from LibreHardwareMonitor or HWiNFO.
 
 - **Plugin ID:** `com.clarkyau.sysvitals`
-- **Version:** 1.3.0 (24 Dec 2026)
-- **Needs:** Windows 10 or newer and the Ajazz software. Nothing else to install for CPU load, memory, graphics card, disks and network. It runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
+- **Version:** 1.4.0 (24 Dec 2026)
+- **Needs:** Windows 10 or newer and the Ajazz software. Nothing else to install for CPU load, memory, graphics card, disks and network. It runs on the Node 20 inside the Ajazz software and a small Windows program of its own, `vitals.exe`. PowerShell is only used when you press **Install LibreHardwareMonitor**.
 - **CPU temperature and power, fans, voltages:** Windows doesn't give these to apps. They need LibreHardwareMonitor or HWiNFO running; the Setup key can install LibreHardwareMonitor for you.
 - **Made for others too:** nothing is tied to one PC. It finds the graphics cards, drives and network adapters itself and works on any Windows language.
 
@@ -38,18 +38,15 @@ Every key (except Setup) has:
 
 CPU temperature, CPU power and Sensor keys say "Add the Setup key" or "Finish the Setup key" until a sensor app is working.
 
-## Install (plain steps)
+## Install
 
-1. Download `releases/com.clarkyau.sysvitals-1.3.0.zip` and unzip the whole thing.
-2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your key settings are kept.
-3. In the Ajazz software, drag keys from the **System Vitals** group onto your deck.
-4. For CPU temperature: add the **Setup** key, open its settings, choose how to read LibreHardwareMonitor, and click **Install LibreHardwareMonitor** (or start HWiNFO with Shared Memory Support).
+Use the [Ajazz Plugin Store](../../store/README.md): press **Install** next to System Vitals. Then drag keys from the **System Vitals** group onto your deck. The store removes it too.
 
-To remove it, double-click `uninstall.bat` from the unzipped release.
+For CPU temperature: add the **Setup** key, open its settings, choose how to read LibreHardwareMonitor, and click **Install LibreHardwareMonitor** (or start HWiNFO with Shared Memory Support).
 
 ## Updates
 
-In the settings of any System Vitals key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your key settings are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 1.3.0 is the first version with this button, so installing it is the last time you need the zip.
+In the settings of any System Vitals key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your key settings are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press.
 
 ## How it gets the numbers
 
@@ -64,21 +61,22 @@ Only the readings that the keys on the deck need are collected.
 
 ## What is tested, and what needs the real PC
 
-Tested: 122 checks pass on Node 20.8.1, against a fake Ajazz host, a fake collector with four made-up PCs, a fake LibreHardwareMonitor (web server and log file), a fake installer and a fake nvidia-smi. Every key picture is checked (no "#" or "%", nothing under 19 px, text measured with a real font stays in its key), with whole-deck previews. The Windows collector script parses and its C# compiles as C# 5 under PowerShell 7 on Linux.
+Tested: 156 checks pass on Node 20.8.1, against a fake Ajazz host, a fake helper with made-up PCs, a fake LibreHardwareMonitor (web server and log file), a fake installer and a fake nvidia-smi. Every key picture is checked (no "#" or "%", nothing under 19 px, text measured with a real font stays in its key), with whole-deck previews. For 1.4.0, 20,360 pictures from the old and the new version were compared: no visible difference.
 
-Confirmed on the real PC (Ryzen 7 5700X, Radeon RX 9070 XT, 19 Oct 2026, version 1.0.0):
-- the plugin and its collector start, keys are placed correctly, including the side screen
-- CPU, memory, network and graphics card readings, with the graphics card temperature from the AMD driver
+Confirmed on the real PC (Ryzen 7 5700X, Radeon RX 9070 XT):
+- keys are placed correctly, including the side screen (1.0.0)
+- CPU, memory, disk, network and graphics card readings; `vitals.exe` gives the same values as the old helper running next to it (1.4.0)
 - the AMD driver offers no CPU temperature on this PC (it only does for Ryzen chips with built-in graphics)
+- LibreHardwareMonitor through its web server: CPU temperature and 251 sensors (1.4.0)
 
-Not yet confirmed on the real PC:
-- the Setup key, the Install / Apply buttons (download, PawnIO, startup task), and reading LibreHardwareMonitor through its web server or log file (versions 1.1.0 and 1.2.0 were installed but not reported back)
-- HWiNFO shared memory, NVIDIA and Intel graphics cards, laptops (battery), and the busiest-app keys
+Not yet confirmed on a real PC:
+- the whole Install / Apply run as administrator (the download, checksum and signature steps were tried without installing), and the log file way
+- HWiNFO shared memory, NVIDIA and Intel graphics cards, laptops (battery)
 
 ## Folder contents
 
 - `releases/` the installable build zip and the source zip
-- `source/` the full source: `src/` (plugin and Windows collector), `template/pi/` (settings panel), `updater/` (Update button, installer and release script), `scripts/` (build), `test/` (fake host, fakes, checks, previews). `source/generated/` holds the manifest, settings panel and icons as built by `npm run build`, for reference.
+- `source/` the full source: `src/` (plugin), `helper/` (the Windows program and the LibreHardwareMonitor installer), `template/pi/` (settings panel), `updater/` (Update button and release script), `scripts/` (build), `test/` (fake host, fakes, checks, previews)
 - `CHANGELOG.md` version history, `NOTES.md` decisions and findings
 
 Build and test: `npm install`, `npm run build`, `npm test`, `npm run release` (Node 20).

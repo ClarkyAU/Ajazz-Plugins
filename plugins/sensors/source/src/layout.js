@@ -1,86 +1,45 @@
 "use strict";
-// Key positions and grouping of neighbouring keys.
+// Where a key really is, and which keys belong together.
 
-// The AKP153E reports main-key positions in hardware order:
-// index = row*5 + column; real column = 4 - floor(index/3); real row = index % 3.
-// The side screen (column 5) is reported normally.
-function realPosition(coords) {
-  const column = Number(coords && coords.column) || 0;
-  const row = Number(coords && coords.row) || 0;
+// The AKP153E counts its main keys from the top right corner downwards. The side screen (column 5) is reported normally.
+function realPosition({ column = 0, row = 0 } = {}) {
   if (column >= 5) return { col: column, row };
   const index = row * 5 + column;
   return { col: 4 - Math.floor(index / 3), row: index % 3 };
 }
 
-// Inverse of realPosition, used by the fake host.
-function reportedPosition(col, row) {
-  if (col >= 5) return { column: col, row };
-  const index = (4 - col) * 3 + row;
-  return { column: index % 5, row: Math.floor(index / 5) };
-}
-
-// Splits keys into rectangles of neighbouring keys. Keys only join when they share
-// the same device, zone (main keys / side screen) and join key.
-// keys: [{context, device, col, row, joinKey, solo}]
-// returns [{keys:[{context,dx,dy}], w, h, anchor}]
+// Splits keys [{device, col, row, joinKey, solo, ...}] into rectangles of neighbours: [{w, h, keys: [{dx, dy, ...}]}].
+// Only keys of the same device, joinKey and part (main keys or side screen) join, and never solo ones.
 function buildGroups(keys) {
+  const free = new Map();
+  const place = (k, dx, dy) => `${k.device}|${k.joinKey}|${k.col >= 5}|${k.col + dx},${k.row + dy}`;
+  for (const k of keys) if (!k.solo) free.set(place(k, 0, 0), k);
+
+  // The rectangle that starts at this key: as wide as it can be and then as high, or the other way around.
+  const rectangle = (k, wide) => {
+    const has = (a, b) => free.has(wide ? place(k, a, b) : place(k, b, a));
+    let a = 1;
+    let b = 1;
+    while (has(a, 0)) a++;
+    while (Array.from({ length: a }).every((_, i) => has(i, b))) b++;
+    return wide ? { w: a, h: b } : { w: b, h: a };
+  };
+
   const groups = [];
-  const zones = new Map();
-  for (const k of keys) {
-    if (k.solo) {
-      groups.push({ keys: [{ context: k.context, dx: 0, dy: 0 }], w: 1, h: 1, anchor: k.context });
-      continue;
-    }
-    const zone = `${k.device}|${k.col >= 5 ? "side" : "main"}|${k.joinKey}`;
-    if (!zones.has(zone)) zones.set(zone, []);
-    zones.get(zone).push(k);
-  }
-  for (const list of zones.values()) {
-    const at = new Map(list.map((k) => [`${k.col},${k.row}`, k]));
-    const used = new Set();
-    const sorted = [...list].sort((a, b) => a.row - b.row || a.col - b.col);
-    for (const k of sorted) {
-      if (used.has(k.context)) continue;
-      const free = (c, rr) => {
-        const o = at.get(`${c},${rr}`);
-        return o && !used.has(o.context) ? o : null;
-      };
-      // widest-first rectangle
-      let w = 1;
-      while (free(k.col + w, k.row)) w++;
-      let h = 1;
-      for (;;) {
-        let ok = true;
-        for (let i = 0; i < w; i++) if (!free(k.col + i, k.row + h)) { ok = false; break; }
-        if (!ok) break;
-        h++;
+  for (const k of [...keys].sort((a, b) => a.row - b.row || a.col - b.col)) {
+    if (k.solo) groups.push({ w: 1, h: 1, keys: [{ ...k, dx: 0, dy: 0 }] });
+    if (free.get(place(k, 0, 0)) !== k) continue; // in a group already
+    const [one, two] = [rectangle(k, true), rectangle(k, false)];
+    const { w, h } = two.w * two.h > one.w * one.h ? two : one;
+    const group = { w, h, keys: [] };
+    for (let dy = 0; dy < h; dy++)
+      for (let dx = 0; dx < w; dx++) {
+        group.keys.push({ ...free.get(place(k, dx, dy)), dx, dy });
+        free.delete(place(k, dx, dy));
       }
-      // tallest-first rectangle, keep whichever covers more keys
-      let h2 = 1;
-      while (free(k.col, k.row + h2)) h2++;
-      let w2 = 1;
-      for (;;) {
-        let ok = true;
-        for (let j = 0; j < h2; j++) if (!free(k.col + w2, k.row + j)) { ok = false; break; }
-        if (!ok) break;
-        w2++;
-      }
-      if (w2 * h2 > w * h) {
-        w = w2;
-        h = h2;
-      }
-      const g = { keys: [], w, h, anchor: k.context };
-      for (let j = 0; j < h; j++) {
-        for (let i = 0; i < w; i++) {
-          const o = at.get(`${k.col + i},${k.row + j}`);
-          used.add(o.context);
-          g.keys.push({ context: o.context, dx: i, dy: j });
-        }
-      }
-      groups.push(g);
-    }
+    groups.push(group);
   }
   return groups;
 }
 
-module.exports = { realPosition, reportedPosition, buildGroups };
+module.exports = { realPosition, buildGroups };

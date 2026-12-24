@@ -1,21 +1,21 @@
 "use strict";
-// End-to-end tests: runs the built plugin against the fake Ajazz host with a fake
-// collector, checks every key image against the renderer quirks, checks the
-// settings-panel data, and writes deck previews to test/out/.
+// End-to-end tests: runs the built plugin against a fake Ajazz host, with made-up readings instead of vitals.exe. Checks
+// every key picture against what the software can draw, checks what the settings panel is told, and writes pictures of
+// the whole deck to test/out/. The scenarios run at the same time.
 
 const fs = require("fs");
+const net = require("net");
 const path = require("path");
-const assert = require("assert");
-const { FakeHost, sleep } = require("./fake-host");
+const { FakeHost, sleep, reportedPosition } = require("./fake-host");
 const { checkImage } = require("./check-svg");
 const { writePreview } = require("./preview");
-const { realPosition, reportedPosition, buildGroups } = require("../src/layout");
+const { startFakeLhm, tree } = require("./fake-lhm");
+const { realPosition, buildGroups } = require("../src/layout");
 const { parseLine, FULL } = require("../src/nvidia");
-const { Store, pickSensor, CPU_TEMP_PREFS } = require("../src/store");
+const { Store, HIST, pickCpuSensor, CPU_TEMP_PREFS } = require("../src/store");
 const { resample } = require("../src/render");
-const { startFakeLhm } = require("./fake-lhm");
-const { parseTree, parseLog, csvSplit } = require("../src/lhm");
-const os = require("os");
+const { Lhm, parseTree, parseLog, csvSplit } = require("../src/lhm");
+
 // A fake LibreHardwareMonitor log file, written the way its Logger writes it.
 function startFakeLog(dir) {
   const ids = ["/amdcpu/0/temperature/2", "/amdcpu/0/power/0", "/lpc/nct6798d/0/fan/1", "/lpc/nct6798d/0/voltage/0", "/gpu-amd/0/temperature/0"];
@@ -32,7 +32,6 @@ function startFakeLog(dir) {
   const timer = setInterval(row, 1000);
   return { file, stop: () => clearInterval(timer) };
 }
-const net = require("net");
 const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
 
 const OUT = path.join(__dirname, "out");
@@ -65,30 +64,28 @@ function unitTests() {
     { context: "b", device: "d", col: 5, row: 0, joinKey: "cpu" },
   ]);
   ok("main keys and side screen never join", g.length === 2);
+  const at = (col, row, more) => ({ context: `${col},${row}`, device: "d", col, row, joinKey: "cpu", ...more });
+  const shape = (keys) => buildGroups(keys).map((x) => `${x.keys[0].context} ${x.w}x${x.h}`).join(" / ");
+  ok("an L of keys splits into the largest rectangle and the rest", shape([at(0, 0), at(0, 1), at(0, 2), at(1, 0), at(1, 1), at(1, 2), at(2, 0)]) === "0,0 2x3 / 2,0 1x1");
+  ok("a key that must not join stays alone", shape([at(0, 0), at(1, 0, { solo: true }), at(2, 0)]) === "0,0 1x1 / 1,0 1x1 / 2,0 1x1");
 
   // nvidia-smi output parsing
   const d = parseLine("00000000:0A:00.0, 45, 30.12, 200.00, [N/A], 210, 405", FULL);
-  ok("nvidia-smi line parses (bus, temp, power, N/A fan)", d && d.bus === 10 && d.temp === 45 && d.power === 30.12 && d.fanPct === null && d.memClock === 405);
+  ok("nvidia-smi line parses (bus, temp, power, N/A fan)", d && d.bus === 10 && d.temp === 45 && d.power === 30.12 && d.fanPct === undefined && d.memClock === 405);
 
   // CPU temperature sensor picking
-  const m = new Map();
-  const add = (id, hw, name, type, v) => m.set(id, { id, hw, name, type, v });
-  add("hwi:1", "ASUS PRIME B550 (Nuvoton NCT6798D)", "CPU", "temp", 41);
-  add("hwi:2", "CPU [#0]: AMD Ryzen 5 5600X: Enhanced", "CPU (Tctl/Tdie)", "temp", 63);
-  add("hwi:3", "GPU [#0]: NVIDIA GeForce RTX 3070", "GPU Temperature", "temp", 55);
-  ok("CPU temperature prefers HWiNFO's Tctl/Tdie over the motherboard CPU reading", pickSensor(m, "temp", CPU_TEMP_PREFS, "cpu").id === "hwi:2");
-  const m2 = new Map();
-  m2.set("lhm:/intelcpu/0/temperature/10", { id: "lhm:/intelcpu/0/temperature/10", hw: "Intel Core i7-12700K", name: "Core Max", type: "temp", v: 70 });
-  m2.set("lhm:/intelcpu/0/temperature/11", { id: "lhm:/intelcpu/0/temperature/11", hw: "Intel Core i7-12700K", name: "CPU Package", type: "temp", v: 72 });
-  ok("CPU temperature picks LibreHardwareMonitor's CPU Package", pickSensor(m2, "temp", CPU_TEMP_PREFS, "cpu").name === "CPU Package");
-  const m3 = new Map();
-  m3.set("amd:cpu-temp", { id: "amd:cpu-temp", hw: "CPU (AMD driver)", name: "CPU Temperature", type: "temp", v: 55 });
-  ok("CPU temperature from the AMD graphics driver is used when nothing better is running", (pickSensor(m3, "temp", CPU_TEMP_PREFS, "cpu") || {}).id === "amd:cpu-temp");
-  m3.set("hwi:2", { id: "hwi:2", hw: "CPU [#0]: AMD Ryzen 5 5600X: Enhanced", name: "CPU (Tctl/Tdie)", type: "temp", v: 63 });
-  ok("HWiNFO's CPU reading wins over the AMD driver's", pickSensor(m3, "temp", CPU_TEMP_PREFS, "cpu").id === "hwi:2");
+  const temp = (id, hw, name) => ({ id, hw, name, type: "temp", v: 60 });
+  const pick = (...list) => (pickCpuSensor(list, "temp", CPU_TEMP_PREFS) || {}).id;
+  const board = temp("hwi:1", "ASUS PRIME B550 (Nuvoton NCT6798D)", "CPU");
+  const tdie = temp("hwi:2", "CPU [#0]: AMD Ryzen 5 5600X: Enhanced", "CPU (Tctl/Tdie)");
+  ok("CPU temperature prefers HWiNFO's Tctl/Tdie over the motherboard CPU reading", pick(board, tdie, temp("hwi:3", "GPU [#0]: NVIDIA GeForce RTX 3070", "GPU Temperature")) === "hwi:2");
+  ok("CPU temperature picks LibreHardwareMonitor's CPU Package", pick(temp("a", "Intel Core i7-12700K", "Core Max"), temp("b", "Intel Core i7-12700K", "CPU Package")) === "b");
+  const amd = temp("amd:cpu-temp", "CPU (AMD driver)", "CPU Temperature");
+  ok("CPU temperature from the AMD graphics driver is used when nothing better is running", pick(amd) === "amd:cpu-temp");
+  ok("HWiNFO's CPU reading wins over the AMD driver's", pick(amd, tdie) === "hwi:2");
 
   // LibreHardwareMonitor web server tree
-  const lr = parseTree(require("./fake-lhm").tree());
+  const lr = parseTree(tree());
   const tctl = lr.find((r) => r.id === "lhm:/amdcpu/0/temperature/2");
   ok("LibreHardwareMonitor data.json is read (CPU Tctl under the CPU)", tctl && tctl.hw === "AMD Ryzen 7 5700X" && tctl.type === "temp" && tctl.v > 0, JSON.stringify(tctl));
   ok("LibreHardwareMonitor sub-hardware names are kept (fan under the Nuvoton chip)", lr.some((r) => r.type === "fan" && r.hw === "Nuvoton NCT6798D"));
@@ -105,14 +102,52 @@ function unitTests() {
 
   // store: drive letters map to physical disks; "All" sums
   const s = new Store();
-  s.add({ cpu: { load: 10, cores: [10] }, mem: { total: 100, avail: 40 }, disks: [{ id: "0 C:", act: 5, rd: 10, wr: 1 }, { id: "1 D: E:", act: 50, rd: 20, wr: 2 }, { id: "_Total", act: 1, rd: 30, wr: 3 }], vols: [], nets: [], sys: {} });
+  const sample = { cpu: { load: 10, cores: [10] }, mem: { total: 100, avail: 40 }, disks: [{ id: "0 C:", act: 5, rd: 10, wr: 1 }, { id: "1 D: E:", act: 50, rd: 20, wr: 2 }], net: {} };
+  s.add(sample);
   ok("drive E: maps to physical disk '1 D: E:'", s.diskFor("E:").id === "1 D: E:");
   const all = s.diskFor("*");
   ok("All drives: busiest activity, summed speeds", all.act === 50 && all.rd === 30 && all.wr === 3);
+
+  // history
+  s.series("sensor:hwi:1", 60);
+  s.addSensors([{ id: "hwi:1", hw: "", name: "Fan", type: "fan", unit: "RPM", v: 900 }, { id: "hwi:2", hw: "", name: "Fan 2", type: "fan", unit: "RPM", v: 100 }]);
+  for (let i = 0; i < 10; i++) s.add({ ...sample, cpu: { load: i }, disks: i < 5 ? sample.disks : sample.disks.slice(0, 1) });
+  ok("history keeps the newest values in order", s.series("cpu", 4).join() === "6,7,8,9");
+  ok("the cores stay known while no key asks for them", s.cur.cpu.cores.length === 1 && s.cur.cpu.load === 9);
+  ok("a disk that goes away leaves a gap, not a flat line", s.series("disk:1 D: E::rd", 7).join() === "20,20,NaN,NaN,NaN,NaN,NaN");
+  ok("only sensors on a key are remembered", s.series("sensor:hwi:1", 2).join() === "900,900" && !s.hist.has("sensor:hwi:2"));
+  for (let i = 0; i < HIST + 10; i++) s.add({ ...sample, disks: sample.disks.slice(0, 1) });
+  ok("the history of something that is gone is thrown away in the end", !s.hist.has("disk:1 D: E::rd") && s.series("cpu", HIST).every((v) => v === 10));
+}
+
+// The settings file of LibreHardwareMonitor can be large, so it must not be read again and again.
+function configTest() {
+  const lhm = new Lhm(() => {}, () => {});
+  lhm.dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "sysvitals-test-"));
+  const file = path.join(lhm.dir, "LibreHardwareMonitor.config");
+  const write = (port, seconds) => { fs.writeFileSync(file, `<add key="runWebServerMenuItem" value="true" /><add key="listenerPort" value="${port}" />`); fs.utimesSync(file, seconds, seconds); };
+  const none = lhm.config;
+  write(8085, 1000);
+  const real = fs.readFileSync;
+  let reads = 0;
+  fs.readFileSync = (...a) => { reads++; return real(...a); };
+  const first = [lhm.config, lhm.config, lhm.config].pop().port;
+  write(9000, 2000);
+  const second = [lhm.config, lhm.config].pop();
+  fs.readFileSync = real;
+  fs.rmSync(lhm.dir, { recursive: true });
+  ok("LibreHardwareMonitor's settings are read once, and again when they changed", none === null && first === 8085 && second.port === 9000 && second.web && !second.log && reads === 2, `${reads} reads`);
 }
 
 // ------------------------------------------------------------------ scenarios
 const row = (action, r, cols, settings) => cols.map((c) => ({ action, col: c, row: r, settings: typeof settings === "function" ? settings(c) : settings || {} }));
+
+// The text by which a picture is recognised, which can have another text to its right
+const SHOWS = {
+  load: "CPU|GPU|iGPU", temp: "TEMP", clock: "CLOCK", vram: "VRAM|SHARED", power: "POWER", fan: "FAN", down: "DOWN", up: "UP", activity: "DISK", read: "READ", uptime: "UPTIME",
+  used: "RAM", amount: "USED", battery: "BATTERY", space: "SPACE", top: "TOP", cores: "CORES|CORE \\d+|\\d+–\\d+", status: "SETUP", summary: "CPU \\| \\d+ \\| RAM", both: "[\\d.]+ \\| [KMG]b/s", rw: "[\\d.]+ \\| [KMG]B/s",
+};
+const isGraph = (image) => image.includes("<polyline") && !image.includes('x="72"'); // single values are centred
 
 const SCENARIOS = [
   {
@@ -163,8 +198,16 @@ const SCENARIOS = [
       { action: "cpu", col: 5, row: 1, settings: { show: "cores" } },
       { action: "memory", col: 5, row: 2, settings: { show: "commit" } },
     ],
-    expect: { "0,0": "power", "1,0": "fan", "3,0": "vram", "1,1": "rw", "0,2": "top", "2,2": "value", "3,2": "graph", "4,2": "value", "5,1": "cores" },
-    pi: [2, 2],
+    expect: { "0,0": "power", "1,0": "fan", "3,0": "vram", "1,1": "rw", "0,2": "top", "2,2": /RPM/, "3,2": "graph", "4,2": /W$|W \|/, "5,1": "cores" },
+    during: async (host, sc) => {
+      sc.panels = {};
+      for (const [name, col, row] of [["gpu", 0, 0], ["disk", 0, 1], ["network", 3, 1], ["sensor", 2, 2], ["cpu", 0, 2]]) {
+        host.piMessages = [];
+        host.openPI(host.contextAt(col, row));
+        await sleep(700);
+        sc.panels[name] = host.piMessages;
+      }
+    },
   },
   {
     name: "4-graphs",
@@ -180,21 +223,28 @@ const SCENARIOS = [
       { action: "system", col: 5, row: 1, settings: { show: "procs" } },
       { action: "system", col: 5, row: 2, settings: { show: "battery" } },
     ],
-    expect: { "0,0": "cores", "4,0": "cores", "0,1": "both", "1,1": "graph", "0,2": "graph", "3,2": "graph", "5,2": "battery" },
+    expect: { "0,0": "cores", "4,0": "cores", "0,1": "both", "1,1": "graph", "0,2": "graph", "4,2": "graph", "5,2": /^No battery/ }, // 4,2: the newest values; a sensor is remembered from when its key is shown
+    // all keys go away, as when another page is shown
+    during: async (host, sc) => {
+      const before = host.events.length;
+      for (const context of host.keys.keys()) host.hide(context);
+      await sleep(700);
+      sc.sentHidden = host.events.slice(before + 5).filter((e) => e.event === "setImage").length;
+    },
   },
   {
     name: "5-no-sensors-nvidia-smi",
     title: "Older PC: no sensor app, NVIDIA readings through nvidia-smi",
     profile: "bare",
     keys: [...row("cpu", 0, [0, 1, 2, 3, 4], (c) => ({ show: ["load", "temp", "power", "clock", "graph"][c] })), ...row("gpu", 1, [0, 1, 2, 3, 4], (c) => ({ show: ["load", "temp", "power", "fan", "clock"][c] })), ...row("sensor", 2, [0]), ...row("disk", 2, [1, 2], (c) => ({ show: c === 1 ? "space" : "free", drive: "F:" })), ...row("memory", 2, [3, 4])],
-    expect: { "1,0": "temp", "0,2": "value", "3,2": "used" },
+    expect: { "1,0": /^Add the/, "0,2": /^Add the/, "3,2": "used" },
     pi: [0, 0],
   },
   {
     name: "7-setup-lhm",
     title: "Setup key: LibreHardwareMonitor connected (your Ryzen 7 5700X + RX 9070 XT)",
     profile: "ryzen",
-    env: { FAKE_APPS: JSON.stringify({ lhm: true }) },
+    env: { FAKE_APPS: '{"lhm":true}' },
     before: async (sc) => {
       sc.server = await startFakeLhm(0);
       sc.globals = { source: "auto", lhmPort: sc.server.address().port };
@@ -210,7 +260,7 @@ const SCENARIOS = [
       { action: "cpu", col: 5, row: 1, settings: { show: "temp" } },
       { action: "cpu", col: 5, row: 2, settings: { show: "power" } },
     ],
-    expect: { "0,0": "load", "1,0": "temp", "2,0": "clock", "3,0": "graph", "5,0": "status", "5,1": "temp", "3,1": "value", "4,1": "graph" },
+    expect: { "0,0": "load", "1,0": "temp", "2,0": "clock", "3,0": "graph", "5,0": "status", "5,1": "temp", "3,1": /^CPU fan .*rpm/i, "4,1": "graph" },
     pi: [5, 0],
     waitMs: 6000,
   },
@@ -255,12 +305,15 @@ const SCENARIOS = [
     title: "Setup key: LibreHardwareMonitor read through its log file, then switched to the web server",
     profile: "ryzen",
     before: async (sc) => {
-      sc.dir = fs.mkdtempSync(path.join(os.tmpdir(), "lhm-"));
-      fs.writeFileSync(path.join(sc.dir, "LibreHardwareMonitor.config"), '<?xml version="1.0" encoding="utf-8"?><configuration><appSettings><add key="logSensorsMenuItem" value="true" /><add key="runWebServerMenuItem" value="false" /></appSettings></configuration>');
-      sc.fake = startFakeLog(sc.dir);
-      sc.env = { SYSVITALS_LHM_DIR: sc.dir, SYSVITALS_LHM_INSTALLED: "1", FAKE_APPS: JSON.stringify({ lhm: true }) };
       sc.port = await freePort();
       sc.globals = { source: "lhm", lhmMode: "log", lhmPort: sc.port };
+    },
+    env: { FAKE_APPS: '{"lhm":true}' },
+    ready: (host, sc) => {
+      fs.mkdirSync(host.lhmDir);
+      fs.writeFileSync(path.join(host.lhmDir, "LibreHardwareMonitor.exe"), "");
+      fs.writeFileSync(path.join(host.lhmDir, "LibreHardwareMonitor.config"), '<?xml version="1.0" encoding="utf-8"?><configuration><appSettings><add key="logSensorsMenuItem" value="true" /><add key="runWebServerMenuItem" value="false" /></appSettings></configuration>');
+      sc.fake = startFakeLog(host.lhmDir);
     },
     during: async (host, sc) => {
       const setupCtx = host.contextAt(5, 0);
@@ -289,128 +342,152 @@ const SCENARIOS = [
     waitMs: 4000,
   },
   {
-    name: "6-collector-fails",
-    title: "Collector cannot start: keys say so",
+    name: "11-older-lhm",
+    title: "An older LibreHardwareMonitor without a web server, read through Windows",
+    profile: "wmi",
+    env: { FAKE_APPS: '{"lhm":true}' },
+    keys: [{ action: "cpu", col: 0, row: 0, settings: { show: "temp" } }, { action: "gpu", col: 1, row: 0 }, { action: "sensor", col: 2, row: 0, settings: { sensor: "lhm:/lpc/nct6798d/0/fan/1" } }, { action: "setup", col: 5, row: 0 }],
+    expect: { "0,0": "temp", "1,0": /^No GPU/, "2,0": /RPM/i, "5,0": /via Windows/ },
+  },
+  {
+    name: "12-permission-refused",
+    title: "Setup key: the user answered No when Windows asked for permission",
+    profile: "ryzen",
+    env: { FAKE_INSTALL_CANCEL: "1" },
+    during: async (host, sc) => {
+      host.openPI(host.contextAt(5, 0));
+      host.toPlugin(host.contextAt(5, 0), { type: "lhm-install" });
+      await sleep(1200);
+      sc.panel = host.piMessages[host.piMessages.length - 1];
+    },
+    keys: [{ action: "setup", col: 5, row: 0 }],
+    expect: { "5,0": /Install failed/ },
+  },
+  {
+    name: "6-no-readings",
+    title: "vitals.exe stops at once: keys say so",
     profile: "crash",
     keys: [...row("cpu", 0, [0, 1]), ...row("gpu", 1, [0])],
-    expect: {},
+    expect: { "0,0": /Restarting.*See plugin log/, "0,1": /Restarting/ },
     waitMs: 3500,
   },
 ];
 
 async function runScenario(sc) {
+  sc.globals = { lhmPort: await freePort() }; // not the LibreHardwareMonitor of this PC
   if (sc.before) await sc.before(sc);
-  const host = new FakeHost({ profile: sc.profile, env: sc.env || {}, globals: sc.globals || {} });
+  const host = (sc.host = new FakeHost({ profile: sc.profile, env: sc.env, globals: sc.globals }));
+  if (sc.ready) sc.ready(host, sc);
   await host.start();
   host.place(sc.keys);
   await sleep(sc.waitMs || 4500);
+  if (sc.pi) host.openPI(host.contextAt(...sc.pi));
   if (sc.during) await sc.during(host, sc);
-  if (sc.pi) {
-    const ctx = host.contextAt(sc.pi[0], sc.pi[1]);
-    host.openPI(ctx);
-    await sleep(800);
-  }
-  // let the graphs fill a little more
-  await sleep(500);
+  await sleep(1000);
   await host.stop();
   if (sc.after) await sc.after(sc);
-
-  const logText = fs.readFileSync(path.join(__dirname, "..", "dist", "com.clarkyau.sysvitals.sdPlugin", "plugin.log"), "utf8");
-
-  // every key got an image
-  const missing = [...host.keys.keys()].filter((c) => !host.images.has(c));
-  ok(`${sc.name}: every key has an image`, missing.length === 0, missing.join(", "));
-
-  // quirk checks on every image ever sent (not just the last)
-  const problems = [];
-  let count = 0;
-  for (const ev of host.events) {
-    if (ev.event !== "setImage") continue;
-    count++;
-    const k = host.keys.get(ev.context) || {};
-    for (const p of checkImage(ev.payload.image, { label: `${k.action} @ col ${k.col + 1} row ${k.row + 1}` })) problems.push(p);
-  }
-  const uniq = [...new Set(problems)];
-  ok(`${sc.name}: all ${count} key images pass the quirk checks`, uniq.length === 0, uniq.slice(0, 12).join("\n      "));
-
-  // roles chosen for keys (logged by the fake collector's needs + via images is hard; check the log)
-  writePreview(path.join(OUT, `${sc.name}.png`), host.keys, host.images, sc.title);
-
-  // roles: use the plugin's debug dump in the log
-  const roleLines = logText.split("\n").filter((l) => l.includes("Roles:"));
-  const lastRoles = roleLines.length ? JSON.parse(roleLines[roleLines.length - 1].split("Roles: ")[1]) : {};
-  for (const [pos, want] of Object.entries(sc.expect)) {
-    const [c, r] = pos.split(",").map(Number);
-    const ctx = host.contextAt(c, r);
-    ok(`${sc.name}: key at col ${c + 1} row ${r + 1} shows "${want}"`, lastRoles[ctx] === want, `got "${lastRoles[ctx]}"`);
-  }
-  return { host, logText };
 }
+
+function checkScenario({ name, title, expect, host }) {
+  const missing = [...host.keys.keys()].filter((c) => !host.images.has(c));
+  ok(`${name}: every key has an image`, missing.length === 0, missing.join(", "));
+
+  // every picture that was ever sent, not just the last
+  const problems = new Set();
+  const last = new Map();
+  let count = 0;
+  for (const { event, context, payload } of host.events) {
+    if (event !== "setImage") continue;
+    count++;
+    const k = host.keys.get(context);
+    const label = `${k.action} @ col ${k.col + 1} row ${k.row + 1}`;
+    checkImage(payload.image, { label }).forEach((p) => problems.add(p));
+    if (last.get(context) === payload.image) problems.add(label + ": the same picture was sent again");
+    last.set(context, payload.image);
+  }
+  ok(`${name}: all ${count} key images can be drawn`, problems.size === 0, [...problems].slice(0, 12).join("\n      "));
+  writePreview(path.join(OUT, `${name}.png`), host.keys, host.images, title);
+
+  for (const [pos, want] of Object.entries(expect)) {
+    const [c, r] = pos.split(",").map(Number);
+    const context = host.contextAt(c, r);
+    const shown = host.textOf(context);
+    ok(`${name}: key at col ${c + 1} row ${r + 1} shows ${want}`, want === "graph" ? isGraph(host.images.get(context)) : (SHOWS[want] ? new RegExp(`^([^|]* \\| )?(${SHOWS[want]})( \\||$)`) : want).test(shown), shown);
+  }
+  const errors = host.finalLog.split("\n").filter((l) => /\[ERROR\]/.test(l)).join("\n      ");
+  ok(`${name}: no errors in the plugin log`, !errors && !host.errors, errors + host.errors);
+}
+
+const CHECKS = {
+  "1-automatic-rows": (sc, log) => {
+    ok("only what the keys show is read: graphics card and sensors, not the busiest apps", /got: need gpu sensors hwinfo( wmi apps)?$/m.test(log) && !/got: need.* (top|cores|procs|drives)/.test(log), (log.match(/got: .*/g) || []).join(" / "));
+  },
+  "3-every-choice": (sc, log) => {
+    ok("busiest apps, cores and drives are read for the keys that show them", /got: need gpu cores top drives sensors hwinfo/.test(log), (log.match(/got: .*/g) || []).join(" / "));
+    const { gpu, disk, network, sensor, cpu } = Object.fromEntries(Object.entries(sc.panels).map(([k, list]) => [k, list[list.length - 1] || {}]));
+    ok("settings panel gets the GPU list", gpu.gpus && gpu.gpus.length === 2 && gpu.gpus[0].name.includes("RTX") && gpu.gpus[0].temp === "nvidia", JSON.stringify(gpu.gpus));
+    ok("settings panel gets the sensor list", sensor.sensors && sensor.sensors.length >= 10 && sensor.sensors.every((s) => s.src === "HWiNFO"));
+    ok("settings panel gets drives and adapters", disk.drives && disk.drives.length === 3 && network.adapters && network.adapters.length === 3);
+    ok("settings panel says where the CPU temperature comes from", cpu.cpuTemp === "HWiNFO" && cpu.cpu.threads === 16, JSON.stringify(cpu));
+    ok("settings panel is only told about changes", Object.values(sc.panels).every((list) => list.length >= 1 && list.length <= 2), Object.entries(sc.panels).map(([k, l]) => k + " " + l.length).join(", "));
+  },
+  "4-graphs": (sc, log) => {
+    ok("Automatic adapter skips the virtual WSL adapter", /Mb\/s/.test(sc.host.textOf(sc.host.contextAt(0, 1))), sc.host.textOf(sc.host.contextAt(0, 1)));
+    ok("hidden keys get no pictures", sc.sentHidden === 0, sc.sentHidden + " sent");
+    ok("while the graphs are hidden, their readings go on", /got: need gpu sensors hwinfo( wmi apps)?$/.test(log.match(/got: .*/g).pop()), log.match(/got: .*/g).pop());
+  },
+  "5-no-sensors-nvidia-smi": (sc, log) => {
+    ok("nvidia-smi is used when the driver library is missing", /Using nvidia-smi/.test(log));
+    ok("GPU temperature arrives through nvidia-smi", /^TEMP \| (4|5|6)\d/.test(sc.host.textOf(sc.host.contextAt(1, 1))), sc.host.textOf(sc.host.contextAt(1, 1)));
+    const st = sc.host.piMessages.pop();
+    ok("settings panel says CPU temperature is not available", st && st.cpuTemp === null, JSON.stringify(st));
+  },
+  "7-setup-lhm": (sc, log) => {
+    const text = (col, r) => sc.host.textOf(sc.host.contextAt(col, r));
+    ok("Setup key shows LibreHardwareMonitor connected", /Connected.*LibreHWM.*sensors/.test(text(5, 0)), text(5, 0));
+    ok("CPU temperature and power come from LibreHardwareMonitor", /^TEMP \| \d/.test(text(5, 1)) && /^POWER \| \d/.test(text(5, 2)), text(5, 1) + " / " + text(5, 2));
+    ok("web server used, so the slower WMI route is switched off", /got: need gpu sensors hwinfo apps$/.test(log.match(/got: .*/g).pop()), log.match(/got: .*/g).pop());
+    const st = sc.host.piMessages.pop();
+    ok("Setup settings panel gets the LibreHardwareMonitor status", st && st.lhm.connected === true && st.lhm.count === 6, JSON.stringify(st && st.lhm));
+  },
+  "8-setup-install": (sc, log) => {
+    ok("before install: Setup key says not set up", /Not set up.*LibreHWM/.test(sc.textBefore), sc.textBefore);
+    ok("before install: CPU temperature key says Finish the Setup key", /Finish the.*Setup key/.test(sc.tempBefore), sc.tempBefore);
+    ok("during install: Setup key shows progress", /Installing/.test(sc.textDuring), sc.textDuring);
+    ok("install asks Windows for permission and reports success", /asking Windows for permission/.test(log) && /was installed and started/.test(log), (log.match(/.*LibreHardwareMonitor.*/g) || []).join("\n      "));
+    ok("after install: Setup key shows connected", /Connected/.test(sc.textAfter), sc.textAfter);
+    ok("after install: CPU temperature shows a value", /TEMP/.test(sc.tempAfter), sc.tempAfter);
+  },
+  "10-setup-lhm-log": (sc, log) => {
+    ok("log file: Setup key shows connected (log)", /Connected.*via log file/.test(sc.textLog), sc.textLog);
+    ok("log file: CPU temperature shows a value", /^TEMP \| \d/.test(sc.tempLog), sc.tempLog);
+    ok("log file: settings panel reports LibreHardwareMonitor's own setting", sc.stLog && sc.stLog.lhm.config && sc.stLog.lhm.config.log === true, JSON.stringify(sc.stLog && sc.stLog.lhm));
+    ok("switching to web server shows the mismatch (so the panel offers Apply)", sc.stSwitched && sc.stSwitched.global.lhmMode === "web" && sc.stSwitched.lhm.config.web === false, JSON.stringify(sc.stSwitched && sc.stSwitched.lhm));
+    ok("Apply asks Windows for permission with the new setting", /Switching LibreHardwareMonitor \(web\)/.test(log) && /was switched and started/.test(log), (log.match(/.*LibreHardwareMonitor.*/g) || []).join("\n      "));
+    ok("after Apply: connected through the web server", /Connected.*sensors/.test(sc.textWeb), sc.textWeb);
+  },
+  "9-no-setup-key": (sc) => {
+    for (const col of [0, 1, 2]) ok("without a Setup key, keys that need a sensor app say Add the Setup key", /^Add the.*Setup key/.test(sc.host.textOf(sc.host.contextAt(col, 0))), sc.host.textOf(sc.host.contextAt(col, 0)));
+  },
+  "12-permission-refused": (sc) => {
+    ok("settings panel says that permission was not given", sc.panel && sc.panel.lhm.installing.error === "Windows permission was not given", JSON.stringify(sc.panel && sc.panel.lhm));
+  },
+  "6-no-readings": (sc, log) => {
+    ok("vitals.exe is started again, each time after a longer wait", (log.match(/vitals\.exe stopped \(exit code 3\)/g) || []).length === 2, log);
+  },
+};
 
 async function main() {
   unitTests();
-  const logFile = path.join(__dirname, "..", "dist", "com.clarkyau.sysvitals.sdPlugin", "plugin.log");
+  configTest();
+  await Promise.all(SCENARIOS.map(runScenario));
   for (const sc of SCENARIOS) {
-    try {
-      fs.unlinkSync(logFile);
-    } catch (_) {}
-    const { host, logText } = await runScenario(sc);
-    fs.copyFileSync(logFile, path.join(OUT, `${sc.name}.log`));
-    if (sc.name === "1-automatic-rows") {
-      ok("collector was asked for GPU + sensors, not busiest apps", /fake collector got: need gpu=1 top=0 sensors=1/.test(logText));
-      ok("no errors in the plugin log", !/\[ERROR\]/.test(logText), (logText.match(/.*\[ERROR\].*/g) || []).join("\n      "));
-    }
-    if (sc.name === "3-every-choice") {
-      ok("busiest-app readings were switched on for the Top keys", /need gpu=1 top=1 sensors=1/.test(logText));
-      const st = host.piMessages.filter((p) => p.type === "state").pop();
-      ok("settings panel gets the GPU list", st && st.gpus.length === 2 && st.gpus[0].name.includes("RTX"), JSON.stringify(st && st.gpus));
-      ok("settings panel gets the sensor list", st && st.sensors.length >= 10 && st.sensorSource === "HWiNFO", st && st.sensorSource);
-      ok("settings panel gets drives and adapters", st && st.drives.length === 3 && st.adapters.length === 3);
-      ok("Automatic adapter skips the virtual WSL adapter", st && st.autoAdapter === "{A1}", st && st.autoAdapter);
-      ok("no errors in the plugin log", !/\[ERROR\]/.test(logText), (logText.match(/.*\[ERROR\].*/g) || []).join("\n      "));
-    }
-    if (sc.name === "5-no-sensors-nvidia-smi") {
-      ok("nvidia-smi fallback started when the driver library is missing", /Using nvidia-smi/.test(logText));
-      const st = host.piMessages.filter((p) => p.type === "state").pop();
-      ok("GPU temperature arrives through nvidia-smi", st && st.gpus[0].hasTemp === true, JSON.stringify(st && st.gpus));
-      ok("settings panel says CPU temperature is not available", st && st.cpuTemp === null);
-    }
-    if (sc.name === "7-setup-lhm") {
-      const t = host.textOf(host.contextAt(5, 0));
-      ok("Setup key shows LibreHardwareMonitor connected", /Connected/.test(t) && /LibreHWM/.test(t) && /sensors/.test(t), t);
-      ok("CPU temperature comes from LibreHardwareMonitor", /TEMP/.test(host.textOf(host.contextAt(5, 1))) && !/Setup/.test(host.textOf(host.contextAt(5, 1))), host.textOf(host.contextAt(5, 1)));
-      ok("CPU power comes from LibreHardwareMonitor", /POWER/.test(host.textOf(host.contextAt(5, 2))), host.textOf(host.contextAt(5, 2)));
-      ok("web server used, so the slower WMI route is switched off", /need gpu=1 top=0 sensors=1 hwinfo=1 wmi=0/.test(logText), (logText.match(/fake collector got: .*/g) || []).join(" / "));
-      const st = host.piMessages.filter((p) => p.type === "state").pop();
-      ok("Setup settings panel gets the LibreHardwareMonitor status", st && st.setup && st.setup.lhm.connected === true && st.setup.active === "lhm", JSON.stringify(st && st.setup));
-    }
-    if (sc.name === "8-setup-install") {
-      ok("before install: Setup key says not set up", /Not set up/.test(sc.textBefore) && /LibreHWM/.test(sc.textBefore), sc.textBefore);
-      ok("before install: CPU temperature key says Finish the Setup key", /Finish the/.test(sc.tempBefore) && /Setup key/.test(sc.tempBefore), sc.tempBefore);
-      ok("during install: Setup key shows progress", /Installing/.test(sc.textDuring), sc.textDuring);
-      ok("install asks Windows for permission (RunAs) and reports success", /asking Windows for permission/.test(logText) && /installed and started/.test(logText), (logText.match(/.*LibreHardwareMonitor.*/g) || []).join("\n      "));
-      ok("after install: Setup key shows connected", /Connected/.test(sc.textAfter), sc.textAfter);
-      ok("after install: CPU temperature shows a value", /TEMP/.test(sc.tempAfter), sc.tempAfter);
-    }
-    if (sc.name === "10-setup-lhm-log") {
-      ok("log file: Setup key shows connected (log)", /Connected/.test(sc.textLog) && /via log file/.test(sc.textLog), sc.textLog);
-      ok("log file: CPU temperature shows a value", /TEMP/.test(sc.tempLog) && !/Setup/.test(sc.tempLog), sc.tempLog);
-      ok("log file: settings panel reports the log mode and LibreHardwareMonitor's own setting", sc.stLog && sc.stLog.setup.lhm.mode === "log" && sc.stLog.setup.lhm.config && sc.stLog.setup.lhm.config.log === true, JSON.stringify(sc.stLog && sc.stLog.setup.lhm));
-      ok("switching to web server shows the mismatch (so the panel offers Apply)", sc.stSwitched && sc.stSwitched.setup.lhm.mode === "web" && sc.stSwitched.setup.lhm.config.web === false, JSON.stringify(sc.stSwitched && sc.stSwitched.setup.lhm));
-      ok("Apply asks Windows for permission with the new setting", /Switching LibreHardwareMonitor to its web setting/.test(logText) && /settings applied and restarted/.test(logText), (logText.match(/.*LibreHardwareMonitor.*/g) || []).join("\n      "));
-      ok("after Apply: connected through the web server", /Connected/.test(sc.textWeb) && /sensors/.test(sc.textWeb), sc.textWeb);
-    }
-    if (sc.name === "9-no-setup-key") {
-      const t = host.textOf(host.contextAt(0, 0));
-      ok("without a Setup key, the CPU temperature key says Add the Setup key", /Add the/.test(t) && /Setup/.test(t), t);
-      ok("without a Setup key, the Sensor key says Add the Setup key", /Add the/.test(host.textOf(host.contextAt(2, 0))), host.textOf(host.contextAt(2, 0)));
-    }
-    if (sc.name === "6-collector-fails") {
-      ok("collector failure is logged", /Collector failed to compile/.test(logText) && /Collector stopped \(code 3\)/.test(logText));
-    }
+    checkScenario(sc);
+    fs.writeFileSync(path.join(OUT, `${sc.name}.log`), sc.host.finalLog);
+    if (CHECKS[sc.name]) CHECKS[sc.name](sc, sc.host.finalLog);
   }
   console.log(results.join("\n"));
-  console.log(`\n${results.length - failures} passed, ${failures} failed. Previews in ${path.relative(process.cwd(), OUT)}/`);
+  console.log(`\n${results.length - failures} passed, ${failures} failed. Pictures in ${path.relative(process.cwd(), OUT)}`);
   process.exit(failures ? 1 : 0);
 }
 

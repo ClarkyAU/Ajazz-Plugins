@@ -3,15 +3,23 @@
 // software (-port -pluginUUID -registerEvent -info), places keys using the
 // AKP153E's hardware-order coordinates, and records every image the plugin sends.
 
+const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 const { WebSocketServer } = require("ws");
-const { reportedPosition } = require("../src/layout");
 
-const ROOT = path.resolve(__dirname, "..");
-const PLUGIN = path.join(ROOT, "dist", "com.clarkyau.sysvitals.sdPlugin", "plugin", "index.js");
+const BUILT = path.join(__dirname, "..", "dist", "com.clarkyau.sysvitals.sdPlugin");
 const NODE = process.env.NODE20 || process.execPath;
 const DEVICE = "0123456789abcdef0123456789abcdef"; // made-up device id
+const own = (file, ...args) => JSON.stringify([NODE, path.join(__dirname, file), ...args]);
+
+// What the deck reports for a key at this place, see realPosition in src/layout.js
+function reportedPosition(col, row) {
+  if (col >= 5) return { column: col, row };
+  const index = (4 - col) * 3 + row;
+  return { column: index % 5, row: Math.floor(index / 5) };
+}
 
 class FakeHost {
   constructor({ profile = "desktop", env = {}, globals = {} } = {}) {
@@ -22,7 +30,12 @@ class FakeHost {
     this.keys = new Map(); // context -> {action, col, row, settings}
     this.piMessages = [];
     this.events = [];
-    this.logLines = [];
+    this.errors = "";
+    // every host has its own copy of the plugin and its own LibreHardwareMonitor folder, so several can run at once
+    this.temp = fs.mkdtempSync(path.join(os.tmpdir(), "sysvitals-test-"));
+    this.lhmDir = path.join(this.temp, "LibreHardwareMonitor");
+    this.plugin = path.join(this.temp, "com.clarkyau.sysvitals.sdPlugin");
+    fs.cpSync(path.join(BUILT, "plugin", "index.js"), path.join(this.plugin, "plugin", "index.js"));
   }
 
   async start() {
@@ -48,14 +61,14 @@ class FakeHost {
     };
     const env = {
       ...process.env,
-      SYSVITALS_COLLECTOR: JSON.stringify([NODE, path.join(__dirname, "fake-collector.js"), this.profile]),
-      SYSVITALS_NVIDIA_SMI: path.join(__dirname, "fake-nvidia-smi"),
-      SYSVITALS_INSTALL_SHELL: path.join(__dirname, "fake-install-shell"),
-      PATH: path.dirname(NODE) + path.delimiter + process.env.PATH,
+      SYSVITALS_COLLECTOR: own("fake-collector.js", this.profile),
+      SYSVITALS_NVIDIA_SMI: own("fake-nvidia-smi.js"),
+      SYSVITALS_INSTALL_SHELL: own("fake-install-shell.js"),
+      SYSVITALS_LHM_DIR: this.lhmDir,
       ...this.env,
     };
-    this.proc = spawn(NODE, [PLUGIN, "-port", String(port), "-pluginUUID", "com.clarkyau.sysvitals", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)], { env, stdio: ["ignore", "pipe", "pipe"] });
-    this.proc.stderr.on("data", (d) => this.logLines.push("STDERR " + d));
+    this.proc = spawn(NODE, [path.join(this.plugin, "plugin", "index.js"), "-port", String(port), "-pluginUUID", "com.clarkyau.sysvitals", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)], { env, stdio: ["ignore", "pipe", "pipe"] });
+    this.proc.stderr.on("data", (d) => (this.errors += d));
     await this.connected;
   }
 
@@ -98,6 +111,10 @@ class FakeHost {
     this.send({ event: "didReceiveSettings", action: `com.clarkyau.sysvitals.${k.action}`, context, device: DEVICE, payload: { settings, coordinates: reportedPosition(k.col, k.row) } });
   }
 
+  hide(context) {
+    this.send({ event: "willDisappear", action: `com.clarkyau.sysvitals.${this.keys.get(context).action}`, context, device: DEVICE, payload: {} });
+  }
+
   toPlugin(context, payload) {
     const k = this.keys.get(context);
     this.send({ event: "sendToPlugin", action: `com.clarkyau.sysvitals.${k.action}`, context, payload });
@@ -108,11 +125,8 @@ class FakeHost {
     return (img.match(/<text\b[^>]*>.*?<\/text>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join(" | ");
   }
 
-  press(context) {
-    const k = this.keys.get(context);
-    const base = { action: `com.clarkyau.sysvitals.${k.action}`, context, device: DEVICE, payload: { settings: k.settings || {}, coordinates: reportedPosition(k.col, k.row) } };
-    this.send({ ...base, event: "keyDown" });
-    this.send({ ...base, event: "keyUp" });
+  get log() {
+    return fs.readFileSync(path.join(this.plugin, "plugin.log"), "utf8");
   }
 
   contextAt(col, row) {
@@ -136,9 +150,11 @@ class FakeHost {
       });
     });
     this.wss.close();
+    this.finalLog = this.log + this.errors;
+    fs.rmSync(this.temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = { FakeHost, sleep, PLUGIN, DEVICE };
+module.exports = { FakeHost, sleep, reportedPosition };

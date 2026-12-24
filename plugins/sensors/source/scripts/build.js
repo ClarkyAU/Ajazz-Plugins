@@ -1,12 +1,12 @@
 "use strict";
-// Builds dist/com.clarkyau.sysvitals.sdPlugin: bundles the plugin into one
-// plugin/index.js (with the Windows collector embedded), writes the manifest,
-// settings panel and icons.
+// Builds dist/com.clarkyau.sysvitals.sdPlugin: the plugin in one plugin/index.js, vitals.exe, the settings panel, the
+// icons and the manifest. updater/release.js makes the zips.
 
 const fs = require("fs");
 const path = require("path");
 const esbuild = require("esbuild");
 const { Resvg } = require("@resvg/resvg-js");
+const { BUNDLE, compile, addUpdater } = require("../updater/release");
 
 const ROOT = path.resolve(__dirname, "..");
 const ID = "com.clarkyau.sysvitals";
@@ -25,101 +25,67 @@ const ACTIONS = [
   ["sensor", "Sensor", "Any reading from HWiNFO or LibreHardwareMonitor: temperatures, fans, voltages", "sensor", S.C.sensor],
 ];
 
-function png(svg, width) {
-  return new Resvg(svg, { fitTo: { mode: "width", value: width }, font: { loadSystemFonts: true, defaultFontFamily: "Inter" } }).render().asPng();
+const svg = (content) => `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">${content}</svg>`;
+// An icon for the list of actions, or with a label the picture of a new key.
+function iconSvg(name, color, label) {
+  if (!label) return svg(S.icon(name, 24, 24, 96, color, 2.2));
+  const words = `<text x="72" y="122" font-family="Inter" font-size="22" font-weight="700" fill="${S.C.muted}" text-anchor="middle">${label.toUpperCase()}</text>`;
+  return svg(S.rect(0, 0, 144, 144, S.C.bg) + S.icon(name, 40, 22, 64, color, 2.2) + words);
 }
+// a heartbeat line over a chip: "vitals"
+const PLUGIN_ICON = svg('<rect width="144" height="144" rx="30" fill="rgb(18,20,25)"/><rect x="30" y="30" width="84" height="84" rx="14" fill="none" stroke="rgb(54,58,67)" stroke-width="6"/><path d="M14 80h26l12-30 18 56 14-40 10 14h36" fill="none" stroke="rgb(45,212,191)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>');
 
-function iconSvg(name, color, size, { bg = null, label = null } = {}) {
-  let body = "";
-  if (bg) body += `<rect x="0" y="0" width="144" height="144" rx="${bg === "round" ? 28 : 0}" fill="${S.C.bg}"/>`;
-  if (label) {
-    body += S.icon(name, 40, 22, 64, color, 2.2);
-    body += S.text(72, 122, label.toUpperCase(), { size: 22, fill: S.C.muted, weight: 700, anchor: "middle" });
-  } else body += S.icon(name, 24, 24, 96, color, 2.2);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 144 144">${body}</svg>`;
+fs.rmSync(OUT, { recursive: true, force: true });
+for (const dir of ["plugin", "pi", "static/actions", "static/keys"]) fs.mkdirSync(path.join(OUT, dir), { recursive: true });
+esbuild.buildSync({ ...BUNDLE, entryPoints: [path.join(ROOT, "src", "index.js")], outfile: path.join(OUT, "plugin", "index.js"), loader: { ".ps1": "text" } });
+compile(path.join(OUT, "plugin", "vitals.exe"), [path.join(ROOT, "helper", "vitals.cs")], { refs: ["System", "System.Core", "System.Management"] });
+fs.copyFileSync(path.join(ROOT, "template", "pi", "index.html"), path.join(OUT, "pi", "index.html"));
+
+const manifest = {
+  Actions: ACTIONS.map(([id, name, tip]) => ({
+    UUID: `${ID}.${id}`,
+    Name: name,
+    Tooltip: tip,
+    Icon: `static/actions/${id}.png`,
+    PropertyInspectorPath: "pi/index.html",
+    DisableAutomaticStates: true,
+    UserTitleEnabled: false,
+    SupportedInMultiActions: false,
+    Controllers: ["Keypad", "Information"],
+    Settings: {},
+    States: [{ Image: `static/keys/${id}.png`, TitleAlignment: "bottom", FontSize: "10", ShowTitle: false }],
+  })),
+  SDKVersion: 1,
+  Author: "clarkyau",
+  Name: "System Vitals",
+  Description: "Live CPU, memory, GPU (NVIDIA, AMD, Intel), disk, network and sensor readings for this PC.",
+  Icon: "static/plugin.png",
+  Category: "System Vitals",
+  CategoryIcon: "static/category.png",
+  CodePathWin: "plugin/index.js",
+  Version: pkg.version,
+  URL: "https://github.com/clarkyau",
+  OS: [{ Platform: "windows", MinimumVersion: "10" }],
+  Software: { MinimumVersion: "3.10.188.226" },
+  Nodejs: { Version: "20" },
+};
+fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+
+const en = { Name: manifest.Name, Description: manifest.Description, Category: manifest.Category };
+for (const [id, name, tip] of ACTIONS) en[`${ID}.${id}`] = { Name: name, Tooltip: tip };
+en.Localization = {};
+fs.writeFileSync(path.join(OUT, "en.json"), JSON.stringify(en, null, 2) + "\n");
+
+const save = (file, svg, width) => fs.writeFileSync(file, new Resvg(svg, { fitTo: { mode: "width", value: width } }).render().asPng());
+for (const [id, name, , iconName, color] of ACTIONS) {
+  save(path.join(OUT, "static", "actions", `${id}.png`), iconSvg(iconName, color), 72);
+  // The key pictures have text, so drawing them needs the Inter font. Builds use the ones in
+  // scripts/key-images, which look the same on every computer; --draw-keys draws those again.
+  const stored = path.join(__dirname, "key-images", `${id}.png`);
+  if (process.argv.includes("--draw-keys")) save(stored, iconSvg(iconName, color, name), 144);
+  fs.copyFileSync(stored, path.join(OUT, "static", "keys", `${id}.png`));
 }
-
-function pluginIconSvg() {
-  // a heartbeat line over a chip: "vitals"
-  const pulse = '<path d="M14 80h26l12-30 18 56 14-40 10 14h36" fill="none" stroke="rgb(45,212,191)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" rx="30" fill="rgb(18,20,25)"/><rect x="30" y="30" width="84" height="84" rx="14" fill="none" stroke="rgb(54,58,67)" stroke-width="6"/>${pulse}</svg>`;
-}
-
-async function main() {
-  fs.rmSync(OUT, { recursive: true, force: true });
-  fs.mkdirSync(path.join(OUT, "plugin"), { recursive: true });
-  fs.mkdirSync(path.join(OUT, "pi"), { recursive: true });
-  fs.mkdirSync(path.join(OUT, "static", "actions"), { recursive: true });
-  fs.mkdirSync(path.join(OUT, "static", "keys"), { recursive: true });
-
-  await esbuild.build({
-    entryPoints: [path.join(ROOT, "src", "index.js")],
-    bundle: true,
-    platform: "node",
-    target: "node20",
-    format: "cjs",
-    outfile: path.join(OUT, "plugin", "index.js"),
-    loader: { ".ps1": "text", ".cs": "text" },
-    external: ["bufferutil", "utf-8-validate"],
-    legalComments: "none",
-    logLevel: "warning",
-  });
-
-  fs.copyFileSync(path.join(ROOT, "template", "pi", "index.html"), path.join(OUT, "pi", "index.html"));
-
-  const manifest = {
-    Actions: ACTIONS.map(([id, name, tip]) => ({
-      UUID: `${ID}.${id}`,
-      Name: name,
-      Tooltip: tip,
-      Icon: `static/actions/${id}.png`,
-      PropertyInspectorPath: "pi/index.html",
-      DisableAutomaticStates: true,
-      UserTitleEnabled: false,
-      SupportedInMultiActions: false,
-      Controllers: ["Keypad", "Information"],
-      Settings: {},
-      States: [{ Image: `static/keys/${id}.png`, TitleAlignment: "bottom", FontSize: "10", ShowTitle: false }],
-    })),
-    SDKVersion: 1,
-    Author: "clarkyau",
-    Name: "System Vitals",
-    Description: "Live CPU, memory, GPU (NVIDIA, AMD, Intel), disk, network and sensor readings for this PC.",
-    Icon: "static/plugin.png",
-    Category: "System Vitals",
-    CategoryIcon: "static/category.png",
-    CodePathWin: "plugin/index.js",
-    Version: pkg.version,
-    URL: "https://github.com/clarkyau",
-    OS: [{ Platform: "windows", MinimumVersion: "10" }],
-    Software: { MinimumVersion: "3.10.188.226" },
-    Nodejs: { Version: "20" },
-  };
-  fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-
-  const en = { Name: manifest.Name, Description: manifest.Description, Category: manifest.Category };
-  for (const [id, name, tip] of ACTIONS) en[`${ID}.${id}`] = { Name: name, Tooltip: tip };
-  en.Localization = {};
-  fs.writeFileSync(path.join(OUT, "en.json"), JSON.stringify(en, null, 2) + "\n");
-
-  for (const [id, name, , iconName, color] of ACTIONS) {
-    fs.writeFileSync(path.join(OUT, "static", "actions", `${id}.png`), png(iconSvg(iconName, color, 72), 72));
-    // The key pictures have text, so drawing them needs the Inter font. Builds use the ones in
-    // generated/, which look the same on every computer; --draw-keys draws those again.
-    const stored = path.join(ROOT, "generated", "static", "keys", `${id}.png`);
-    if (process.argv.includes("--draw-keys")) fs.writeFileSync(stored, png(iconSvg(iconName, color, 144, { bg: "square", label: name }), 144));
-    fs.copyFileSync(stored, path.join(OUT, "static", "keys", `${id}.png`));
-  }
-  fs.writeFileSync(path.join(OUT, "static", "plugin.png"), png(pluginIconSvg(), 144));
-  fs.writeFileSync(path.join(OUT, "static", "category.png"), png(pluginIconSvg(), 56));
-
-  require("../updater/release").addUpdater(OUT);
-
-  const size = fs.statSync(path.join(OUT, "plugin", "index.js")).size;
-  console.log(`Built ${path.relative(ROOT, OUT)} (plugin/index.js ${Math.round(size / 1024)} KB, v${pkg.version})`);
-}
-
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+save(path.join(OUT, "static", "plugin.png"), PLUGIN_ICON, 144);
+save(path.join(OUT, "static", "category.png"), PLUGIN_ICON, 56);
+addUpdater(OUT);
+console.log(`Built ${pkg.version} -> ${OUT}`);
