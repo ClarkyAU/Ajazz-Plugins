@@ -6,7 +6,7 @@ Newest first.
 
 - Much lighter: reading iCUE no longer uses PowerShell, and the memory that grew for as long as the Ajazz software was open is fixed.
 - Reading the icon near the clock used to search the whole taskbar every second, which leaked memory in the plugin and in Explorer. The icon is now found once and only its own text is read.
-- `icue.exe`, a small program that is part of the plugin, replaces the PowerShell helper. On the author's PC it uses 5 MB instead of 157 MB, and about a twentieth of the processor time.
+- `icue.exe`, a small program that is part of the plugin, replaces the PowerShell helper. On the author's PC it uses about 11 MB instead of 157 MB, and a tenth of the processor time.
 - Keys, the settings panel and the saved readings are only updated when something changed. An open list in the settings panel no longer closes by itself.
 - Everything is checked less often while none of the plugin's keys are on the deck.
 - The three questions that wake the receiver up no longer wait half a second each for a reply that was already there.
