@@ -3,18 +3,11 @@
 // data URL, rgb() colours only, no gradients/filters, text >= 19 px, main text about 34-50 px.
 
 const BG = 'rgb(24,26,31)';
-const LINE = 'rgb(232,235,240)';
 const MUTED = 'rgb(154,162,174)';
 const GOOD = 'rgb(74,222,128)';
 const WARN = 'rgb(251,191,36)';
 const BAD = 'rgb(248,81,73)';
 const FONT = 'Segoe UI, Arial, sans-serif';
-
-function esc(s) {
-  return String(s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/#/g, '＃').replace(/%/g, '％');
-}
 
 // Line icon: steering wheel
 function wheelIcon(cx, cy, r, color) {
@@ -28,27 +21,23 @@ function wheelIcon(cx, cy, r, color) {
   ].join('');
 }
 
-function key({ color, word, wordSize, sub }) {
-  const svg = [
+function key({ color, word, wordSize = 34, sub }) {
+  return [
     '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">',
     `<rect width="144" height="144" fill="${BG}"/>`,
     wheelIcon(72, 36, 22, color),
-    `<text x="72" y="96" text-anchor="middle" font-family="${FONT}" font-size="${wordSize || 34}" font-weight="700" fill="${color}">${esc(word)}</text>`,
-    sub ? `<text x="72" y="126" text-anchor="middle" font-family="${FONT}" font-size="22" fill="${MUTED}">${esc(sub)}</text>` : '',
+    `<text x="72" y="96" text-anchor="middle" font-family="${FONT}" font-size="${wordSize}" font-weight="700" fill="${color}">${word}</text>`,
+    `<text x="72" y="126" text-anchor="middle" font-family="${FONT}" font-size="22" fill="${MUTED}">${sub}</text>`,
     '</svg>',
   ].join('');
-  return svg;
 }
 
+// state: 'work', 'standby', 'busy', 'error' or 'unknown'
 function render(state) {
-  switch (state.state) {
-    case 'found': return key({ color: GOOD, word: 'Linked', sub: 'port ' + state.port });
-    case 'noserver': return key({ color: WARN, word: 'No link', sub: 'Pit House' });
-    case 'nopithouse': return key({ color: WARN, word: 'Closed', sub: 'Pit House' });
+  switch (state) {
     case 'busy': return key({ color: WARN, word: 'Working', wordSize: 28, sub: 'wait 10 s' });
     case 'work': return key({ color: GOOD, word: 'Work', sub: 'Moza R5' });
     case 'standby': return key({ color: WARN, word: 'Standby', wordSize: 30, sub: 'Moza R5' });
-    case 'done': return key({ color: GOOD, word: 'Done', sub: 'see log' });
     case 'error': return key({ color: BAD, word: 'Error', sub: 'see log' });
     default: return key({ color: MUTED, word: 'Moza R5', wordSize: 28, sub: 'press' });
   }
@@ -56,4 +45,4 @@ function render(state) {
 
 function toDataUrl(svg) { return 'data:image/svg+xml;charset=utf8,' + svg; }
 
-module.exports = { render, toDataUrl, esc };
+module.exports = { render, toDataUrl };

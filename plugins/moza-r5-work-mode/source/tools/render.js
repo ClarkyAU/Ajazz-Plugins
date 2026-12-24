@@ -1,9 +1,9 @@
 'use strict';
-// SVG -> PNG helpers for icons, previews and tests (Inter fonts only, like the earlier plugins' tests).
+// SVG -> PNG helpers for icons, previews and tests (with Segoe UI, which is what Windows draws the keys with).
 const { Resvg } = require('@resvg/resvg-js');
-const FONTS = ['/usr/share/fonts/opentype/inter/Inter-Regular.otf', '/usr/share/fonts/opentype/inter/Inter-Bold.otf'];
+const FONTS = ['segoeui.ttf', 'segoeuib.ttf'].map((f) => 'C:\\Windows\\Fonts\\' + f);
 function opts(extra) {
-  return { font: { loadSystemFonts: false, fontFiles: FONTS, defaultFontFamily: 'Inter', sansSerifFamily: 'Inter' }, ...(extra || {}) };
+  return { font: { loadSystemFonts: false, fontFiles: FONTS, defaultFontFamily: 'Segoe UI' }, ...(extra || {}) };
 }
 function toPng(svg, width) {
   const r = new Resvg(svg, opts(width ? { fitTo: { mode: 'width', value: width } } : {}));
@@ -15,4 +15,4 @@ function contentBox(svg) {
   const r = new Resvg(stripped, opts());
   return r.getBBox();
 }
-module.exports = { FONTS, toPng, contentBox };
+module.exports = { toPng, contentBox };

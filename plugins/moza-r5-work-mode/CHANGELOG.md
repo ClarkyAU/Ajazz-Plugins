@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 0.7.0 - 2026-12-24
+
+- Switches quicker and no longer uses PowerShell: `moza.exe`, a small program that is part of the plugin, runs only while the mode is being changed.
+- The cockpit plug is only read while "Follow the cockpit plug" is on or the settings panel is open. It used to be read every 3 seconds, always.
+- Only Pit House's own programs are closed. Every program with "MOZA" in its name used to be closed.
+- A key press while the base is off or unplugged leaves Pit House open.
+- If the base doesn't answer, Pit House is started again and the key says so. A step that hung could leave the key on "Working" for good.
+- When the plug turns on, the plugin waits up to 15 seconds for the base to start. It used to fail if the base wasn't there at once.
+- If the plug changes while the mode is being changed, Pit House is not closed a second time when the base is right already.
+- Removed: `install.bat`, `uninstall.bat` and the PowerShell scripts for them. The Ajazz Plugin Store and the Update button install the plugin.
+
 ## 0.6.0 - 2026-12-24
 
 - New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.

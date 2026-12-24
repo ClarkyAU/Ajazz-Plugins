@@ -4,8 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
 const keys = require('../src/keys');
-const { toPng, FONTS } = require('./render');
+const { toPng } = require('./render');
 const pkg = require('../package.json');
+const { BUNDLE, compile, addUpdater } = require('../updater/release');
 
 const ROOT = path.resolve(__dirname, '..');
 const ID = 'com.clarkyau.mozabase';
@@ -27,18 +28,13 @@ function iconSvg(size) {
     `<line x1="${c}" y1="${c + hub}" x2="${c}" y2="${c + r}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/></svg>`;
 }
 
-async function main() {
+const HELPER_REFS = ['System', 'System.Core', 'System.Web.Extensions'];
+
+function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(path.join(OUT, 'plugin'), { recursive: true });
-  await esbuild.build({
-    entryPoints: [path.join(ROOT, 'src', 'index.js')],
-    bundle: true,
-    platform: 'node',
-    target: 'node20',
-    outfile: path.join(OUT, 'plugin', 'index.js'),
-    legalComments: 'none',
-    logLevel: 'warning',
-  });
+  esbuild.buildSync({ ...BUNDLE, entryPoints: [path.join(ROOT, 'src', 'index.js')], outfile: path.join(OUT, 'plugin', 'index.js') });
+  compile(path.join(OUT, 'plugin', 'moza.exe'), [path.join(ROOT, 'helper', 'moza.cs')], { refs: HELPER_REFS });
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'pkg', 'manifest.json'), 'utf8'));
   manifest.Version = pkg.version;
   fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
@@ -49,16 +45,14 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'static', 'plugin.png'), toPng(iconSvg(144)));
   fs.writeFileSync(path.join(OUT, 'static', 'category.png'), toPng(iconSvg(56)));
   fs.writeFileSync(path.join(OUT, 'static', 'actions', 'mode.png'), toPng(iconSvg(72)));
-  // The key picture has text, so drawing it needs the Inter font. Builds use the stored one, which looks
-  // the same on every computer; --draw-keys draws it again.
+  // The key picture has text, which looks different with another version of the font, so builds use the stored
+  // one. --draw-keys draws it again.
   const stored = path.join(ROOT, 'pkg', 'keys', 'mode.png');
-  if (process.argv.includes('--draw-keys')) {
-    if (!FONTS.every((f) => fs.existsSync(f))) throw new Error('The Inter font is not installed');
-    fs.writeFileSync(stored, toPng(keys.render({ state: 'checking' })));
-  }
+  if (process.argv.includes('--draw-keys')) fs.writeFileSync(stored, toPng(keys.render('unknown')));
   copy(stored, path.join(OUT, 'static', 'keys', 'mode.png'));
-  require('../updater/release').addUpdater(OUT);
+  addUpdater(OUT);
   const size = fs.statSync(path.join(OUT, 'plugin', 'index.js')).size;
   console.log(`Built ${OUT} (plugin/index.js ${Math.round(size / 1024)} KB)`);
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { HELPER_REFS };
+if (require.main === module) main();

@@ -58,6 +58,11 @@ Goal: an Ajazz key that sets the R5 base to Standby (and back to Work).
 3. Click Pit House's button automatically (works, shown live; window flashes; fragile). Not built.
 4. "Stop force" key via the official SDK (not real standby). Not built.
 
+## Lighter version (0.7.0)
+- `moza.exe` (helper/moza.cs) replaces the PowerShell script. It only runs while the mode is being changed. It finds the port in the registry (USB VID 346E) instead of asking WMI.
+- Following the plug, the base may get its power at the same moment, so it waits up to 15 s for the base to show up on USB.
+- Pit House is only started again after a key press or "plug on", also when something went wrong.
+
 ## Updates from GitHub (0.6.0)
 - Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
-- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.
+- Installed copies read `latest.json` from the main branch, so pushing a new one to `main` is what publishes it. `npm run release` writes it together with both zips.

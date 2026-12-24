@@ -48,8 +48,8 @@ function decode(payload, key) {
   return { __text: text.replace(/[^\x20-\x7e]/g, '') };
 }
 
-// dev = { id, key, ip, version }.  Resolves { ok, on, power, error }.
-function readPlug(dev, { timeoutMs = 4000, port = 6668, switchDp = '1', powerDp = null } = {}) {
+// dev = { id, key, ip, version }.  Resolves { ok, on, error }.
+function readPlug(dev, { timeoutMs = 4000, port = 6668, switchDp = '1' } = {}) {
   return new Promise((resolve) => {
     if (!dev || !dev.ip || !dev.key || !dev.id) return resolve({ ok: false, error: 'plug details missing' });
     if (dev.version && String(dev.version) !== '3.3') return resolve({ ok: false, error: 'plug protocol ' + dev.version + ' not supported yet' });
@@ -82,11 +82,7 @@ function readPlug(dev, { timeoutMs = 4000, port = 6668, switchDp = '1', powerDp 
           continue;
         }
         const dps = j.dps || (j.data && j.data.dps);
-        if (dps && Object.prototype.hasOwnProperty.call(dps, switchDp)) {
-          const r = { ok: true, on: dps[switchDp] === true };
-          if (powerDp && dps[powerDp] != null) r.power = dps[powerDp];
-          return finish(r);
-        }
+        if (dps && switchDp in dps) return finish({ ok: true, on: dps[switchDp] === true });
       }
     });
   });

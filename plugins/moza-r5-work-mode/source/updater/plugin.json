@@ -4,13 +4,14 @@
   "name": "Moza Base",
   "repoFolder": "moza-r5-work-mode",
   "versionFile": "manifest.json",
-  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html"],
-  "keep": ["settings.json", "serial-last.json", "probe-last.json", "plugin.log", "plugin.log.old"],
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe", "plugin/moza.exe"],
+  "keep": ["settings.json", "serial-last.json", "plugin.log", "plugin.log.old"],
   "result": "update-result.json",
   "release": {
     "built": "dist",
     "code": "plugin",
     "panel": "pi",
-    "testEnv": { "MOZA_TEST_DEVICES": "$TEMP/no-devices.json", "MOZA_TEST_SERIAL": "{\"ok\":false,\"error\":\"test\"}" }
+    "testEnv": { "MOZA_TEST_DEVICES": "$TEMP/no-devices.json", "MOZA_TEST_HELPER": "[\"$NODE\",\"$SOURCE/tools/fake-moza.js\"]" },
+    "old": { "files": ["plugin/update.ps1"] }
   }
 }

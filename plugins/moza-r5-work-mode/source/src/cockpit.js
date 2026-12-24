@@ -24,10 +24,23 @@ class Watcher {
   constructor({ pluginDir, getName, log, onChange, onStatus, intervalMs = 3000, stable = 3, port }) {
     Object.assign(this, { pluginDir, getName, log, onChange, onStatus, intervalMs, stable, port });
     this.status = { state: 'unknown' };
-    this.last = null; this.cand = null; this.count = 0; this.timer = null; this.fails = 0;
+    this.wanted = false; this.timer = null; this.fails = 0;
+    this.reset();
   }
-  start() { this.stop(); const tick = async () => { await this.poll(); this.timer = setTimeout(tick, this.intervalMs); }; this.timer = setTimeout(tick, 500); }
-  stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
+  // Starts or stops the readings.
+  want(on) {
+    if (on === this.wanted) return;
+    this.wanted = on;
+    clearTimeout(this.timer);
+    if (!on) return;
+    this.reset();
+    const tick = async () => {
+      const mine = this.timer;
+      await this.poll();
+      if (this.wanted && this.timer === mine) this.timer = setTimeout(tick, this.intervalMs);
+    };
+    this.timer = setTimeout(tick, 500);
+  }
   reset() { this.last = null; this.cand = null; this.count = 0; }
   async poll() {
     const found = loadDevice(this.pluginDir, this.getName());

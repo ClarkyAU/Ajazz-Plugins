@@ -1,23 +1,20 @@
 {
   "name": "com.clarkyau.mozabase",
-  "version": "0.6.0",
+  "version": "0.7.0",
+  "private": true,
   "description": "Moza base control for the Ajazz Stream Dock",
-  "main": "src/index.js",
-  "directories": {
-    "test": "tests"
-  },
   "scripts": {
     "build": "node tools/build.js",
     "test": "node tools/test.js && node updater/update-test.js",
     "release": "node tools/build.js && node updater/release.js"
   },
-  "keywords": [],
-  "author": "",
+  "author": "ClarkyAU",
   "license": "ISC",
   "dependencies": {
-    "@resvg/resvg-js": "^2.6.2",
-    "esbuild": "^0.28.2",
     "ws": "^8.22.0"
   },
-  "private": true
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.28.2"
+  }
 }
