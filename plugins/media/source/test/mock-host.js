@@ -33,22 +33,13 @@ function reported(col, row) {
  * keys: [{ action, col, row, settings, raw }]   (raw: col/row already as reported)
  * events: [{ at, keyDown: index } | { at, settings: index, value }]
  */
-function runScenario({ name, keys, globals = {}, env = {}, snapshots = [1500], events = [], oldPlugin = false, oldKeysOnPage = false, noProfiles = false }) {
+function runScenario({ name, keys, globals = {}, env = {}, snapshots = [1500], events = [] }) {
   return new Promise((resolve, reject) => {
-    // <work>/StreamDock/plugins/<this plugin> and <work>/StreamDock/profiles, like the real folders
+    // <work>/StreamDock/plugins/<this plugin>, like the real folders
     const work = path.join(fs.mkdtempSync(path.join(os.tmpdir(), `np-${name}-`)), 'StreamDock', 'plugins');
     fs.mkdirSync(work, { recursive: true });
     const pluginDir = path.join(work, `${ID}.sdPlugin`);
     fs.mkdirSync(pluginDir);
-    const profiles = path.join(path.dirname(work), 'profiles', 'TEST.sdProfile');
-    fs.mkdirSync(profiles, { recursive: true });
-    fs.writeFileSync(path.join(profiles, 'manifest.json'), JSON.stringify({ Actions: { '0,0': { UUID: oldKeysOnPage ? 'dev.nowplaying.deck.art' : `${ID}.display` } } }, null, 4));
-    if (noProfiles) fs.rmSync(path.dirname(profiles), { recursive: true });
-    if (oldPlugin) {
-      const old = path.join(work, 'dev.nowplaying.deck.sdPlugin');
-      fs.mkdirSync(old);
-      fs.writeFileSync(path.join(old, 'manifest.json'), JSON.stringify({ Actions: [{ UUID: 'dev.nowplaying.deck.art' }] }));
-    }
     const tracePath = path.join(work, 'trace.jsonl');
     const commandsPath = path.join(work, 'commands.txt');
     const images = new Map();
@@ -120,7 +111,6 @@ function runScenario({ name, keys, globals = {}, env = {}, snapshots = [1500], e
             traces: read(tracePath).split('\n').filter(Boolean).map((l) => JSON.parse(l)),
             commands: read(commandsPath).split('\n').filter(Boolean),
             log: read(path.join(pluginDir, 'plugin.log')),
-            oldPluginRemoved: oldPlugin ? !fs.existsSync(path.join(work, 'dev.nowplaying.deck.sdPlugin')) : null,
             stderr
           });
         }

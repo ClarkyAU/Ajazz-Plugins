@@ -11,7 +11,6 @@ const { runScenario, node20 } = require('./mock-host');
 const layout = require('../src/layout');
 const { cleanKeySettings, sameSettings, LOOK_KEYS } = require('../src/settings');
 const { Media } = require('../src/media');
-const { migrateProfile, oldSettingsFromLog, fromV1, fromV2 } = require('../src/migrate');
 const raster = require('../src/raster');
 const render = require('../src/render');
 
@@ -136,20 +135,7 @@ function units() {
   check(keys[0].span === keys[2].span && keys[0].span.cols === 3, 'neighbouring Progress Bar keys share one bar');
   keys = mk([['info', 4, 0], ['info', 5, 0]]); layout.resolveAll(keys);
   check(keys[0].group !== keys[1].group, 'main keys and the side screen never join');
-  // conversions
-  const old = { textStyle: 'stacked', textSize: 'large', scrollSpeed: 'normal', titleColor: '#ffffff', artistColor: '#b4b4c0', textBackground: 'tinted', artGap: 20, artPress: 'none', controlColor: 'art', customColor: '#7888ff', controlStyle: 'glow', keyLayout: 'auto' };
-  const c1 = fromV1('combined', old), a1 = fromV1('art', old), p1 = fromV1('playpause', old);
-  check(c1.action === 'info' && c1.settings.size === 'large' && c1.settings.background === 'tinted' && a1.action === 'art' && a1.settings.press === 'none' && p1.settings.style === 'glow',
-    'v1 settings become per-key settings');
-  check(fromV2({ show: 'auto' }).action === 'art' && fromV2({ show: 'progress', background: 'tinted' }).settings.background === 'tinted' &&
-    fromV2({ show: 'titleartist' }).settings.show === 'titleartist' && fromV2({ show: 'time' }).action === 'time', 'v2 keys become Album Art / Track Info / Time / Progress Bar');
   check(cleanKeySettings('info', { show: 'bogus', size: 'huge' }).show === 'auto', 'bad settings fall back to defaults');
-  check(JSON.stringify(oldSettingsFromLog('x\n2026 settings ' + JSON.stringify(old) + '\n')) === JSON.stringify(old), 'reads v1 settings from the v1 log');
-  const v2 = require('./fixtures/music-profile-v2.json');
-  const mig = migrateProfile(v2, null);
-  const uu = Object.values(mig.manifest.Actions).map((a) => a.UUID);
-  check(mig.moved.length === 9 && !uu.includes('com.clarkyau.nowplaying.display') && uu.filter((u) => u.endsWith('.art')).length === 4 &&
-    mig.manifest.Actions['2,2'].UUID === 'com.hotspot.streamdock.profile.rotate', 'the current Music page converts (4 art, 2 info, time, 2 progress; other keys untouched)');
 }
 
 // ---------------------------------------------------------------------------
@@ -260,7 +246,7 @@ function profileKeys(manifest) {
 async function scenarios() {
   const previews = [];
   console.log(`Deck scenarios (plugin on ${require('child_process').execFileSync(node20(), ['-v']).toString().trim()})`);
-  const music = profileKeys(migrateProfile(require('./fixtures/music-profile-v2.json'), null).manifest);
+  const music = profileKeys(require('./fixtures/music-page.json'));
 
   // 1. Your Music page after the update - short names sit still on one key
   let res = await runScenario({ name: 'music-page', keys: music, snapshots: [1800], env: { FAKE_TITLE: 'Wilt', FAKE_ARTIST: 'Spiritbox' } });
@@ -316,15 +302,7 @@ async function scenarios() {
   quirkCheck(res);
   previews.push(await preview(res, 0, '5-nothing-playing.png', 'Nothing playing', OTHERS));
 
-  // 6. Old version folder: removed only when no page uses it
-  res = await runScenario({ name: 'old-removed', keys: music.slice(0, 2), snapshots: [6200], oldPlugin: true });
-  check(res.oldPluginRemoved === true, 'previous version (dev.nowplaying.deck) is removed once no page uses it');
-  res = await runScenario({ name: 'old-kept', keys: music.slice(0, 2), snapshots: [6200], oldPlugin: true, oldKeysOnPage: true });
-  check(res.oldPluginRemoved === false && /still has keys/.test(res.log), 'previous version is kept while a page still uses its keys');
-  res = await runScenario({ name: 'old-unsure', keys: music.slice(0, 2), snapshots: [6200], oldPlugin: true, noProfiles: true });
-  check(res.oldPluginRemoved === false, 'previous version is kept when the profiles cannot be read');
-
-  // 7. A look change on one joined key goes to the others
+  // 6. A look change on one joined key goes to the others
   const pair = [{ action: 'info', col: 0, row: 0 }, { action: 'info', col: 1, row: 0 }, { action: 'info', col: 3, row: 0 }];
   res = await runScenario({ name: 'joined-look', keys: pair, snapshots: [1800],
     events: [{ at: 1000, panel: 1 }, { at: 1200, settings: 1, value: { ...cleanKeySettings('info', {}), size: 'large', press: 'next' } }] });
@@ -333,7 +311,7 @@ async function scenarios() {
   check(saved.length === 1 && saved[0].context === 'ctx0' && saved[0].payload.press === 'playpause', 'joined Track Info keys share one look, but not what pressing does');
   check(res.sent.some((m) => m.event === 'sendToPropertyInspector' && m.payload.shared && m.payload.shared.size === 'medium'), 'the settings panel is told the shared look');
 
-  // 8. Paused: a long name scrolls once and then nothing is sent any more
+  // 7. Paused: a long name scrolls once and then nothing is sent any more
   const long = { FAKE_TITLE: 'Everything In Its Right Place', FAKE_ARTIST: 'Darkest Hour Fading Absence' };
   const sorted = Object.fromEntries(Object.entries(cleanKeySettings('info', { scroll: 'fast' })).sort());
   const stripKeys = [{ action: 'info', col: 0, row: 0, settings: sorted }, { action: 'info', col: 1, row: 0, settings: sorted }];

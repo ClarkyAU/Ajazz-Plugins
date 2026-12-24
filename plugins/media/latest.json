@@ -1,5 +1,5 @@
 {
-  "version": "2.2.0",
-  "sha256": "9efca85371c803926b78f778db9d76f760dbcf5bf11b9855019ac4bd15190d7b",
-  "notes": "Uses much less memory: a small built-in helper program replaces the PowerShell script."
+  "version": "2.3.0",
+  "sha256": "d53749caea8d46719129528eaee17d32cc3cfe96158fabd84dc59992caa0e8c6",
+  "notes": "Installs and updates without PowerShell, with the same small program (update.exe) as the author's other plugins."
 }

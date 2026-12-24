@@ -31,5 +31,6 @@ if (process.platform === 'win32') {
     execFileSync(path.join(net, 'csc.exe'), ['/nologo', '/optimize+', '/target:exe', ...refs.map((r) => '/r:' + r),
       '/out:' + path.join(root, 'plugin/com.clarkyau.nowplaying.sdPlugin/plugin/media.exe'), path.join(root, 'helper/media.cs')], { encoding: 'utf8' });
   } catch (e) { console.error(e.stdout || e.message); process.exit(1); }
-  console.log('Built plugin/com.clarkyau.nowplaying.sdPlugin/plugin/media.exe');
+  require('../updater/release').addUpdater(path.join(root, 'plugin/com.clarkyau.nowplaying.sdPlugin'));
+  console.log('Built plugin/com.clarkyau.nowplaying.sdPlugin/plugin/media.exe and update.exe');
 }

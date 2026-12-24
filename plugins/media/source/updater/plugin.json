@@ -1,0 +1,22 @@
+{
+  "id": "com.clarkyau.nowplaying",
+  "folder": "com.clarkyau.nowplaying.sdPlugin",
+  "name": "Now Playing",
+  "repoFolder": "media",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js", "plugin/media.exe", "plugin/media.ps1", "plugin/assets/resvg.wasm", "propertyInspector/index.html", "plugin/update.exe"],
+  "keep": ["migration-backup", "plugin.log", "plugin.log.old"],
+  "result": "update-result.json",
+  "release": {
+    "built": "plugin",
+    "code": "plugin",
+    "panel": "propertyInspector",
+    "testHello": "panelOpen",
+    "testEnv": { "NOWPLAYING_FAKE_HELPER": "$SOURCE/test/fake-media.js" },
+    "old": {
+      "files": ["plugin/update.ps1"],
+      "folder": "NowPlaying",
+      "testEnv": { "NOWPLAYING_UPDATE_URL": "$URL", "NOWPLAYING_UPDATE_NORESTART": "1" }
+    }
+  }
+}

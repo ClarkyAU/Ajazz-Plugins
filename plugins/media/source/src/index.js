@@ -17,17 +17,16 @@ const raster = require('./raster');
 const render = require('./render');
 const layout = require('./layout');
 const { Media, prettyApp } = require('./media');
-const { Updater } = require('./update');
+const { Updater } = require('../updater/update');
 const { version: VERSION } = require('../package.json');
 const {
-  ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, LOOK_KEYS, SHARED_KEYS,
+  ID, CONTROLS, DISPLAYS, ACTIONS, LOOK_KEYS, SHARED_KEYS,
   cleanKeySettings, cleanGlobals, sameSettings, parseColor
 } = require('./settings');
 
 const PLUGIN_DIR = process.env.NOWPLAYING_PLUGIN_DIR || path.resolve(__dirname, '..');
 const ASSET_DIR = fs.existsSync(path.join(__dirname, 'assets')) ? path.join(__dirname, 'assets') : path.join(PLUGIN_DIR, 'plugin', 'assets');
 const HELPER_DIR = fs.existsSync(path.join(__dirname, 'media.ps1')) ? __dirname : path.join(PLUGIN_DIR, 'plugin');
-const OLD_DIR = path.join(path.dirname(PLUGIN_DIR), `${OLD_ID}.sdPlugin`);
 const DEFAULT_ACCENT = [120, 136, 255];
 
 // ---------------------------------------------------------------------------
@@ -181,13 +180,11 @@ function handleHostEvent(msg) {
       } else if (p.type === 'panelOpen' && k) {
         piContext = context;
         sendPanelState();
-      } else if (p.type === 'checkUpdate') {
-        updater.check();
-      } else if (p.type === 'installUpdate') {
-        updater.install();
       } else if (p.type === 'globals') {
         applyGlobals(p.settings);
         send({ event: 'setGlobalSettings', context: PLUGIN_UUID, payload: G });
+      } else {
+        updater.onPanel(p.type);
       }
       break;
     }
@@ -504,54 +501,8 @@ media.on('state', ({ trackChanged }) => {
 });
 media.on('art', () => scheduleRender());
 
-// ---------------------------------------------------------------------------
-// Remove the previous version (dev.nowplaying.deck) once its keys have moved
-// ---------------------------------------------------------------------------
-// True while any profile page still has keys of the previous version (they
-// haven't been moved yet - install.bat does that), so it must not be removed.
-// Anything that cannot be read counts as "keys remain", so nothing is deleted on a guess.
-function oldKeysRemain() {
-  const profiles = path.join(path.dirname(path.dirname(PLUGIN_DIR)), 'profiles');
-  let found = false;
-  const walk = (dir, depth) => {
-    if (found || depth > 3) return;
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { found = true; return; }
-    for (const e of entries) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p, depth + 1);
-      else if (e.name === 'manifest.json') {
-        try { if (fs.readFileSync(p, 'utf8').includes(`"${OLD_ID}.`)) { found = true; return; } } catch (_) { found = true; return; }
-      }
-    }
-  };
-  walk(profiles, 0);
-  return found;
-}
-
-function removeOldPlugin(attempt = 0) {
-  if (!fs.existsSync(OLD_DIR)) return;
-  try {
-    const man = JSON.parse(fs.readFileSync(path.join(OLD_DIR, 'manifest.json'), 'utf8'));
-    if (!JSON.stringify(man.Actions || []).includes(OLD_ID)) return;
-    if (oldKeysRemain()) {
-      log('the previous version (dev.nowplaying.deck) still has keys on a profile page (or the profiles could not be read), so it is kept; run install.bat to move them');
-      return;
-    }
-    fs.rmSync(OLD_DIR, { recursive: true, force: true });
-    log('removed the previous version of the plugin (dev.nowplaying.deck)');
-  } catch (e) {
-    if (e.code === 'ENOENT') return;
-    if (attempt < 20) setTimeout(() => removeOldPlugin(attempt + 1), 10000);
-    else log('could not remove the previous version: ' + e.message);
-  }
-}
-
 // Updates from GitHub (the settings panel shows the state and has the button).
-const updater = new Updater({
-  current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: HELPER_DIR, log,
-  baseUrl: process.env.NOWPLAYING_UPDATE_URL || undefined // tests
-});
+const updater = new Updater({ config: require('../updater/plugin.json'), current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: HELPER_DIR, log });
 updater.on('change', sendPanelState);
 
 // ---------------------------------------------------------------------------
@@ -561,7 +512,6 @@ raster.init(ASSET_DIR).then(() => {
   scheduleRender();
 }).catch((e) => log('could not start the renderer: ' + (e.stack || e))).then(() => media.start());
 updater.start();
-setTimeout(() => removeOldPlugin(), 5000);
 
 function shutdown() {
   clearTimeout(scrollTimer);

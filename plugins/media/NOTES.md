@@ -20,7 +20,7 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - All keys are drawn as PNG with resvg and the Barlow Semi Condensed font; the SVG route lost spaces (tspan edge whitespace is stripped).
 - Album Art and Progress Bar share one picture across neighbouring keys, treating 28 px between keys as hidden.
 - No account, so no Setup key.
-- Migration: the installer converts pages that use `dev.nowplaying.deck.*` or `com.clarkyau.nowplaying.display` keys, backs up the page in the plugin's `migration-backup` folder, and removes the old plugin only when no page still uses it. Node (`src/migrate.js`) and PowerShell (`install.ps1`) versions must stay identical; a test compares them.
+- Until 2.2.0 the installer moved keys of the versions before 2.0.0 over (`dev.nowplaying.deck.*`, `com.clarkyau.nowplaying.display`) and kept a backup of each page in `migration-backup`. Those versions were never on GitHub and the owner's keys have moved, so 2.3.0 no longer does this. The backup folder is still kept by updates.
 - Installed on the PC 2026-10-24 by writing files straight into the plugin folder and the Music page manifest.
 
 ## Running lean (2.1.1)
@@ -33,18 +33,15 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them.
 - Owner asked to replace the PowerShell helper to save memory (said in chat, 2026-12-24).
 - `helper/media.cs` is compiled by the C# 5 compiler inside Windows, against the Windows metadata in System32: no SDK needed. `AsTask()` does not compile that way, so `Get` waits on `Completed` itself.
 - `media.exe` is not signed. `media.js` falls back to `media.ps1` if it is missing, cannot start, or stops before saying what is playing. `plugin.log` says which one runs.
-- `media.ps1` must stay in the package: the updaters of 2.1.x refuse a download without it.
+- `media.ps1` must stay in the package: it is the fallback, and the updaters of 2.1.x and 2.2.0 refuse a download without it.
 - After a push GitHub can serve the old `latest.json` for up to 5 minutes, so wait before trying the Update button.
 
-## Updates from GitHub (2.1.0)
-- Owner chose an Update button over fully automatic updates (said in chat, 2026-12-24).
-- **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `node tools/make-manifest.js`, `npm run package`, commit, push.
+## Updates from GitHub (2.1.0, shared since 2.3.0)
+- Owner chose an Update button over fully automatic updates, and later asked for the installer and updater the other plugins use (both said in chat, 2026-12-24). That code is in `shared/updater/`: change it there and run `node shared/updater/sync.js`. This plugin's own part is `source/updater/plugin.json`.
+- **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `node tools/make-manifest.js`, `npm run release`, `npm test`, commit, push.
 - Never change a zip that has been pushed: installed copies compare its sha256. Raise the version instead.
 - The download address is built from the version, never read from `latest.json`. The sha256 catches damage, not a hacked GitHub account: keep two-factor sign-in on.
-- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because the 2.1.0 and older `install.ps1` stopped every process with that ID on its command line. Newer ones only stop Node and PowerShell running a file inside the plugin folder.
-- PowerShell started with Node's `detached` does nothing (no console). A short PowerShell runs `Start-Process -WindowStyle Hidden` instead; that survives the software closing.
-- 2.0.1 and older have no Update button: install 2.1.0 once by hand.
-- `install.ps1` closing and reopening the real software worked on the owner's PC (2.1.0, 2026-12-24). 2.1.0 to 2.1.1 through the button worked there too.
+- 2.1.0 to 2.1.1 through the button worked on the owner's PC (2026-12-24). 2.2.0 to 2.3.0 is only tested in a pretend plugins folder.
 
 ## Now Playing 2.0.1 decisions
 - Owner only wants player apps, not browsers (said in chat, 2026-12-22). `Get-PlayerSession` uses Windows' current session unless it is on the ignore list, then any other player, playing first. With only an ignored app open, play/next/previous do nothing, because a media key would control that app.

@@ -3,7 +3,6 @@
 // deck-wide setting (key positions).
 
 const ID = 'com.clarkyau.nowplaying';
-const OLD_ID = 'dev.nowplaying.deck';
 
 const CONTROLS = ['playpause', 'prev', 'next', 'voldown', 'volup', 'mute'];
 const DISPLAYS = ['art', 'info', 'time', 'progress'];
@@ -75,6 +74,6 @@ function sameSettings(a, b) {
 }
 
 module.exports = {
-  ID, OLD_ID, CONTROLS, DISPLAYS, ACTIONS, INFO_SHOWS, LOOK_KEYS, SHARED_KEYS,
+  ID, CONTROLS, DISPLAYS, ACTIONS, INFO_SHOWS, LOOK_KEYS, SHARED_KEYS,
   cleanKeySettings, cleanGlobals, sameSettings, parseColor
 };

@@ -154,15 +154,9 @@
     <div class="hint">Only change this if things land on the wrong keys.</div>
   </section>
 
-  <section>
-    <h3>Version</h3>
-    <div class="row">
-      <label id="verLabel">Now Playing</label>
-      <div class="ctl"><span id="verText"></span><button class="btn" id="update">Check for updates</button></div>
-    </div>
-    <div class="hint" id="verHint"></div>
-  </section>
+  <section id="updateRow"></section>
 
+<script src="update-row.js"></script>
 <script>
 (function () {
   'use strict';
@@ -186,21 +180,10 @@
   function $(id) { return document.getElementById(id); }
   function send(o) { if (socket && socket.readyState === 1) socket.send(JSON.stringify(o)); }
 
-  // Version row: the plugin does the checking, downloading and installing.
-  function renderUpdate() {
-    var u = state.update || {}, b = $('update');
-    var busy = { checking: 'Checking…', downloading: 'Downloading…', installing: 'Installing…' }[u.status];
-    $('verText').textContent = (u.current || '') + (busy || u.available || u.error || !u.checked ? '' : ' (up to date)');
-    b.textContent = busy || (u.available ? 'Update to ' + u.available : 'Check for updates');
-    b.disabled = !!busy || !u.current;
-    $('verHint').textContent = u.status === 'installing' ? 'The Ajazz software closes and opens again by itself.'
-      : u.error ? 'That did not work: ' + u.error + '.'
-      : u.lastFailure ? 'The last update failed, so the old version was kept: ' + u.lastFailure
-      : u.available ? (u.notes ? u.notes + ' ' : '') + 'Updating closes the Ajazz software and opens it again. Your keys and settings are kept.' : '';
-  }
+  function toPlugin(payload) { send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: payload }); }
+  var updateRow = UpdateRow($('updateRow'), 'Now Playing', toPlugin);
 
   function render() {
-    renderUpdate();
     document.querySelectorAll('[data-for]').forEach(function (el) {
       el.classList.toggle('hidden', el.getAttribute('data-for').split(' ').indexOf(kind) < 0);
     });
@@ -235,7 +218,7 @@
   var saveTimer = null, colourTimer = null;
   function save(now) {
     if (state.shared) for (var k in state.shared) state.shared[k] = K[k];
-    send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'settings', settings: K } });
+    toPlugin({ type: 'settings', settings: K });
     var copy = JSON.parse(JSON.stringify(K));
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () { send({ event: 'setSettings', context: uuid, payload: copy }); }, now ? 0 : 200);
@@ -255,21 +238,15 @@
     el.addEventListener('change', function () { clearTimeout(colourTimer); colourTimer = null; K[el.dataset.key] = el.value; save(true); });
   });
   $('applyAll').addEventListener('click', function () {
-    send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'applyAll', settings: K } });
+    toPlugin({ type: 'applyAll', settings: K });
     var b = this; b.textContent = 'Done'; b.classList.add('done');
     setTimeout(function () { b.textContent = 'Use on all keys'; b.classList.remove('done'); }, 1500);
   });
   $('keyLayout').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || G.keyLayout === b.dataset.v) return;
     G = { keyLayout: b.dataset.v }; render();
-    send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'globals', settings: G } });
+    toPlugin({ type: 'globals', settings: G });
     send({ event: 'setGlobalSettings', context: uuid, payload: G });
-  });
-
-  $('update').addEventListener('click', function () {
-    var u = state.update || {};
-    this.disabled = true;
-    send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: u.available ? 'installUpdate' : 'checkUpdate' } });
   });
 
   function withDefaults(s) {
@@ -295,14 +272,14 @@
       send({ event: registerEvent, uuid: uuid });
       send({ event: 'getSettings', context: uuid });
       send({ event: 'getGlobalSettings', context: uuid });
-      send({ event: 'sendToPlugin', action: actionUUID, context: uuid, payload: { type: 'panelOpen' } });
+      toPlugin({ type: 'panelOpen' });
     };
     socket.onmessage = function (e) {
       var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { if (!colourTimer) K = withDefaults(p.settings); applyShared(); render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { G = { keyLayout: (p.settings && p.settings.keyLayout) || 'auto' }; render(); }
-      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { state = p; applyShared(); if (p.globals) G = p.globals; render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { state = p; applyShared(); if (p.globals) G = p.globals; render(); updateRow.show(p.update); }
     };
   };
   window.connectSocket = window.connectElgatoStreamDeckSocket;

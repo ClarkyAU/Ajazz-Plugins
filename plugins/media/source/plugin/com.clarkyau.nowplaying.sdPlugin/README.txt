@@ -6,14 +6,6 @@ keys, plus media buttons. Works with Spotify, Apple Music and other player
 apps that show in the Windows volume popup. No sign-in needed. Web browsers and
 chat apps are ignored (the list is plugin\ignored-apps.txt).
 
-INSTALL
-1. Extract the zip (right-click > Extract All).
-2. Double-click install.bat. It closes the Ajazz software, installs the plugin
-   and starts it again. Running it again later updates the plugin and keeps
-   your keys and settings. To remove the plugin, double-click uninstall.bat.
-   If the previous version (dev.nowplaying.deck) is installed, the installer
-   moves its keys and settings over and removes it.
-
 THE KEYS (drag them from "Now Playing" in the action list)
 - Album Art: the cover. Neighbouring Album Art keys share one big picture;
   set a key to "Stand alone" to show the whole cover on it.
@@ -25,8 +17,7 @@ THE KEYS (drag them from "Now Playing" in the action list)
 - Time: time left or time played. Progress Bar: neighbouring keys share one bar.
 - Play / Pause, Previous Track, Next Track, Volume Down, Volume Up, Mute.
 All of them work on the side screen too; the side screen never joins with the
-main keys. The old dev.nowplaying.deck and the earlier single "Now Playing" key
-are moved over by install.bat.
+main keys.
 
 SETTINGS (click a key; the panel only shows options for that kind of key)
 - Track Info: Shows, Join / Stand alone, text size, long names (scroll speed
@@ -47,7 +38,9 @@ Example layout for the 5x3 keys:
 UPDATES
 Click any Now Playing key: the settings panel shows the version at the bottom.
 When a newer one is on GitHub, press Update there. The Ajazz software closes and
-opens again by itself; your keys and settings are kept.
+opens again by itself; your keys and settings are kept. The Ajazz Plugin Store
+also installs, updates and removes the plugin:
+https://github.com/ClarkyAU/Ajazz-Plugins
 
 TROUBLESHOOTING
 - Log: plugin.log in this folder.

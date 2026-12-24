@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2.3.0 - 2026-12-24
+
+- Installs and updates without PowerShell, with the same small program (`update.exe`) as the author's other plugins.
+- If an update fails while the plugin keeps running, the settings panel gives the reason instead of "the installer did not start".
+- Removed: the installer and its scripts. The Ajazz Plugin Store and the Update button install the plugin.
+- Removed: moving keys over from the versions before 2.0.0 (`dev.nowplaying.deck`, and the single Now Playing key), which were never on GitHub.
+
 ## 2.2.0 - 2026-12-24
 
 - Uses much less memory: a small built-in helper program replaces the PowerShell script.

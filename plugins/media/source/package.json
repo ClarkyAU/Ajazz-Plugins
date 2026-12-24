@@ -1,13 +1,13 @@
 {
   "name": "com.clarkyau.nowplaying",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Now Playing for the Ajazz AKP153E (Stream Dock software): album art, track info, time and progress across keys, plus media controls.",
   "author": "clarkyau",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node scripts/build.js && node test/run-tests.js && node test/update-test.js",
-    "package": "node scripts/build.js && node test/run-tests.js && node test/update-test.js && node scripts/package.js"
+    "test": "node scripts/build.js && node test/run-tests.js && node updater/update-test.js",
+    "release": "node scripts/build.js && node updater/release.js"
   },
   "dependencies": {
     "@resvg/resvg-wasm": "2.6.2",
