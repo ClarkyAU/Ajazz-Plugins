@@ -69,6 +69,7 @@ Measured on the author's PC, 24 Dec 2026.
 - Joined keys: give each key only its own part of the picture. A graph over 13 keys was 13 whole graphs.
 - No timer while nothing needs it: no key on the open page, no settings panel open, nothing moving.
 - Node's `fetch` and address lookup start four helper threads that stay (+32 MB reserved). Use `https` with `lookup` from `updater/web.js`.
+- Node's file functions with a callback or a promise start the same four threads: `fs.rm(file, ...)` at start cost 32 MB. Use the `Sync` ones, in small steps.
 - Load large tables, fonts and wasm when they are first needed.
 - Reading other programs' windows with UI Automation leaks memory in both when the whole tree is walked again and again. Find the element once and read only that.
 - Compare RAM as "private working set", and reserved memory as "private bytes". Task Manager's "Memory" is the first.

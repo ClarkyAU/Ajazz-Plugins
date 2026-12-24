@@ -160,7 +160,7 @@ static class StoreTest
         var json = new JavaScriptSerializer();
         var m = New(null, Path.Combine(work, @"nothing\plugins"));
         await m.LoadAsync();
-        Check(m.Rows.Count() == 9 && m.HasNotice && m.Rows.All(r => !r.Act.CanExecute(null) && !r.TileAct), "without the Ajazz software it says so and installs nothing", m.Notice);
+        Check(m.Rows.Count() == 10 && m.HasNotice && m.Rows.All(r => !r.Act.CanExecute(null) && !r.TileAct), "without the Ajazz software it says so and installs nothing", m.Notice);
 
         // The list has to match the plugins themselves.
         var wrong = new List<string>();
@@ -185,7 +185,7 @@ static class StoreTest
         m = New();
         await m.LoadAsync();
         var soundpad = Find(m, "soundpad");
-        Check(m.InstalledCount == 0 && !m.HasUpdates && !soundpad.TileAct && soundpad.Line.Contains("Soundpad Integration") && m.Rows.Count(r => r.TileAct) == 8, "an empty PC: all can be installed, except Soundpad without the store plugin", All(m) + " " + soundpad.Line);
+        Check(m.InstalledCount == 0 && !m.HasUpdates && !soundpad.TileAct && soundpad.Line.Contains("Soundpad Integration") && m.Rows.Count(r => r.TileAct) == 9, "an empty PC: all can be installed, except Soundpad without the store plugin", All(m) + " " + soundpad.Line);
         Picture(m, "1-nothing-installed");
         soundpad.Open.Execute(null);
         Picture(m, "2-needs-more");
@@ -226,7 +226,7 @@ static class StoreTest
         Check(m.Rows.All(r => !r.Failed && r.Plugin.Installed == r.Plugin.Latest), "two updates and seven installs in one go (" + watch.Elapsed.Seconds + " s)", All(m));
         Check(File.ReadAllText(saved) == "mine", "saved files are kept by an update");
         Thread.Sleep(1500);
-        Check(Starts == 2 && Count(software) == 1, "the software was closed and opened once for all nine", Starts + " starts, " + Count(software) + " running");
+        Check(Starts == 2 && Count(software) == 1, "the software was closed and opened once for all ten", Starts + " starts, " + Count(software) + " running");
         Check(Count("helper") == 1, "the plugin program that did not stop was stopped", Count("helper") + " running");
         Check(Directory.GetDirectories(Path.GetTempPath(), "AjazzPluginStore-*").Length == 0, "downloads are cleaned up");
         Picture(m, "7-done");
@@ -234,7 +234,7 @@ static class StoreTest
         Check(m.Empty == "Everything is up to date.", "the Updates page is empty then", m.Empty);
         var again = New();
         await again.LoadAsync();
-        Check(again.InstalledCount == 9 && !again.HasUpdates, "opened again, it sees all nine", All(again));
+        Check(again.InstalledCount == 10 && !again.HasUpdates, "opened again, it sees all ten", All(again));
 
         // Remove, with "open the software again" switched off.
         m = again;
@@ -283,7 +283,7 @@ static class StoreTest
         changed[Mine + "store/catalog.json"] = Encoding.UTF8.GetBytes(list.Replace("com.clarkyau.truenas.sdPlugin", "../../outside").Replace("\"storeVersion\": \"" + Store.Version, "\"storeVersion\": \"9.0.0"));
         m = New();
         await m.LoadAsync();
-        Check(m.Rows.Count() == 8 && m.Rows.All(r => r.Plugin.Id != "truenas"), "an entry that points outside the plugins folder is ignored");
+        Check(m.Rows.Count() == 9 && m.Rows.All(r => r.Plugin.Id != "truenas"), "an entry that points outside the plugins folder is ignored");
         Check(m.HasNoticeButton && m.Notice.Contains("9.0.0"), "a newer store is offered", m.Notice);
         changed.Clear();
         m = New("http://localhost:9/");
@@ -355,7 +355,7 @@ static class StoreTest
         Check(m.RepoProblem != null && m.RepoProblem.Contains("can't be read") && m.Repos.Count == 1, "a repo with a broken list is refused", m.RepoProblem);
 
         await Add(m, "https://github.com/Someone/More-Plugins");
-        Check(m.Repos.Count == 2 && m.RepoProblem == null && m.NewRepo == "" && m.Rows.Count() == 10 && Find(m, "hello").From == "Someone/More-Plugins", "another repo's plugins are added to the list", m.RepoProblem + " " + All(m));
+        Check(m.Repos.Count == 2 && m.RepoProblem == null && m.NewRepo == "" && m.Rows.Count() == 11 && Find(m, "hello").From == "Someone/More-Plugins", "another repo's plugins are added to the list", m.RepoProblem + " " + All(m));
         Check(Find(m, "mouse-info").Plugin.Latest == MouseInfo && m.Rows.All(r => r.Plugin.Id != "fake") && m.Repos[1].About.StartsWith("1 plugin, 1 left out"), "it can't pass its own plugin off as an update of yours", m.Repos[1].About);
         Picture(m, "21-settings");
         Check(Visible<System.Windows.Shapes.Path>(window).Count(p => p.Data != null && p.ActualWidth > 0) >= 4, "the sidebar has its icons");
@@ -379,7 +379,7 @@ static class StoreTest
         Check(m.Rows.Count() == 1 && m.Rows.First().Plugin.Id == "hello" && m.Notice.Contains("ClarkyAU/Ajazz-Plugins"), "also not while your repo can't be reached", All(m) + " " + m.Notice);
         down = "?";
         await m.LoadAsync();
-        Check(m.Rows.Count() == 10 && !m.HasNotice, "and it is back when your repo is", All(m));
+        Check(m.Rows.Count() == 11 && !m.HasNotice, "and it is back when your repo is", All(m));
 
         Find(m, "hello").Act.Execute(null);
         await m.Current;
@@ -393,7 +393,7 @@ static class StoreTest
         await m.ReposLoad;
         var next = New();
         await next.LoadAsync();
-        Check(m.Rows.Count() == 9 && next.Rows.Count() == 9 && next.Repos.Count == 2 && !next.Repos[1].On, "a repo that is off stays off, and its plugins are gone");
+        Check(m.Rows.Count() == 10 && next.Rows.Count() == 10 && next.Repos.Count == 2 && !next.Repos[1].On, "a repo that is off stays off, and its plugins are gone");
         next.Repos[0].On = false;
         await next.ReposLoad;
         Check(!next.Rows.Any() && next.Empty != null && next.Empty.Contains("off"), "with every repo off it says so", next.Empty);
@@ -403,7 +403,7 @@ static class StoreTest
         await next.ReposLoad;
         m = New();
         await m.LoadAsync();
-        Check(m.Repos.Count == 1 && m.Rows.Count() == 9, "a removed repo stays removed");
+        Check(m.Repos.Count == 1 && m.Rows.Count() == 10, "a removed repo stays removed");
 
         m.Search = "BATTERY";
         Check(m.Shown.Any(r => r.Plugin.Id == "icue-battery") && m.Shown.Count < 5, "search finds plugins", string.Join(", ", m.Shown.Select(r => r.Name)));
@@ -424,13 +424,13 @@ static class StoreTest
         Check(m.Folder == plugins && m.HasFolderProblem, "so is a folder with other things", m.Folder);
         m.SetFolder(Path.GetDirectoryName(plugins) + "\\");
         await m.ReposLoad;
-        Check(m.Folder == plugins && !m.HasFolderProblem && m.Rows.Count() == 9, "the StreamDock folder leads to the plugins folder in it", m.Folder);
+        Check(m.Folder == plugins && !m.HasFolderProblem && m.Rows.Count() == 10, "the StreamDock folder leads to the plugins folder in it", m.Folder);
         File.WriteAllText(SettingsFile, File.ReadAllText(SettingsFile).Replace(new JavaScriptSerializer().Serialize(plugins), "\"C:\\\\\""));
         Check(File.ReadAllText(SettingsFile).Contains("\"C:\\\\\"") && new Settings(SettingsFile).PluginsDir == null, "also when it is written into the settings file");
         File.WriteAllText(SettingsFile, "{broken");
         m = New();
         await m.LoadAsync();
-        Check(m.Repos.Count == 1 && m.Rows.Count() == 9 && m.Reopen, "a broken settings file gives the default settings");
+        Check(m.Repos.Count == 1 && m.Rows.Count() == 10 && m.Reopen, "a broken settings file gives the default settings");
     }
 
     [STAThread]

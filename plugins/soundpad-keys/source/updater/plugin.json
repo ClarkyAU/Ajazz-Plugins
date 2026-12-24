@@ -1,0 +1,16 @@
+{
+  "id": "com.clarkyau.soundpad",
+  "folder": "com.clarkyau.soundpad.sdPlugin",
+  "name": "Soundpad Keys",
+  "repoFolder": "soundpad-keys",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe", "plugin/move.exe"],
+  "keep": ["moved-keys", "moved.json", "plugin.log", "plugin.log.old"],
+  "result": "update-result.json",
+  "release": {
+    "built": "build",
+    "code": "plugin",
+    "panel": "pi",
+    "testEnv": { "SOUNDPADKEYS_PIPE": "\\\\.\\pipe\\soundpad-keys-nobody" }
+  }
+}

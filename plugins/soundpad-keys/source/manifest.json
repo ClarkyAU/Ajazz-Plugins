@@ -1,0 +1,140 @@
+{
+  "Actions": [
+    {
+      "UUID": "com.clarkyau.soundpad.play",
+      "Name": "Play Sound",
+      "Tooltip": "Plays a sound from Soundpad. Also when its place in the list has changed.",
+      "Icon": "Images/list-sound",
+      "PropertyInspectorPath": "pi/index.html",
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": true,
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "Settings": {},
+      "States": [
+        {
+          "Image": "Images/sound",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        },
+        {
+          "Image": "Images/stop",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        }
+      ]
+    },
+    {
+      "UUID": "com.clarkyau.soundpad.stop",
+      "Name": "Stop",
+      "Tooltip": "Stops the sound that is playing.",
+      "Icon": "Images/list-stop",
+      "PropertyInspectorPath": "pi/index.html",
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": true,
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "Settings": {},
+      "States": [
+        {
+          "Image": "Images/stop",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        }
+      ]
+    },
+    {
+      "UUID": "com.clarkyau.soundpad.pause",
+      "Name": "Pause",
+      "Tooltip": "Pauses the sound, or carries on.",
+      "Icon": "Images/list-playpauseAction",
+      "PropertyInspectorPath": "pi/index.html",
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": true,
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "Settings": {},
+      "States": [
+        {
+          "Image": "Images/playpauseAction",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        }
+      ]
+    },
+    {
+      "UUID": "com.clarkyau.soundpad.random",
+      "Name": "Random Sound",
+      "Tooltip": "Plays any sound, or any sound from one category.",
+      "Icon": "Images/list-soundrand",
+      "PropertyInspectorPath": "pi/index.html",
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": true,
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "Settings": {},
+      "States": [
+        {
+          "Image": "Images/soundrand",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        }
+      ]
+    },
+    {
+      "UUID": "com.clarkyau.soundpad.record",
+      "Name": "Record",
+      "Tooltip": "Records for as long as you hold the key. Soundpad adds the recording as a new sound.",
+      "Icon": "Images/list-recordptt",
+      "PropertyInspectorPath": "pi/index.html",
+      "DisableAutomaticStates": true,
+      "SupportedInMultiActions": true,
+      "Controllers": [
+        "Keypad",
+        "Information"
+      ],
+      "Settings": {},
+      "States": [
+        {
+          "Image": "Images/recordptt",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        },
+        {
+          "Image": "Images/recording",
+          "TitleAlignment": "bottom",
+          "FontSize": "9"
+        }
+      ]
+    }
+  ],
+  "SDKVersion": 1,
+  "Author": "clarkyau",
+  "Name": "Soundpad Keys",
+  "Description": "Plays the sounds of your Soundpad, and brings the keys of the old Soundpad plugin over.",
+  "Icon": "Images/plugin",
+  "Category": "Soundpad Keys",
+  "CategoryIcon": "Images/category",
+  "CodePathWin": "plugin/index.js",
+  "URL": "https://github.com/clarkyau",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "3.10.188.226"
+  },
+  "Nodejs": {
+    "Version": "20"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "soundpad-keys",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Soundpad Keys plugin for the Ajazz AKP153E (Stream Dock)",
+  "author": "clarkyau",
+  "scripts": {
+    "build": "node tools/build.js",
+    "test": "node tools/build.js && node test/run-tests.js && node updater/update-test.js",
+    "release": "node tools/build.js && node updater/release.js"
+  },
+  "dependencies": {
+    "ws": "^8.22.0"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "esbuild": "^0.24.2"
+  }
+}

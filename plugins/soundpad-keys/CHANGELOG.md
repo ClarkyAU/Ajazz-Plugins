@@ -1,0 +1,10 @@
+# Changelog
+
+Newest first.
+
+## 1.0.0 - 2026-12-24
+
+- First version: a Soundpad plugin of our own, written from scratch. Keys: Play Sound, Stop, Pause, Random Sound and Record.
+- Moves the keys of the old Soundpad plugin over with one button, with their places, sounds, titles and pictures, and back again if you want.
+- A key finds its sound by name and file, so it plays the right one after sounds were added, removed, sorted or renamed in Soundpad.
+- One small program instead of two, a quarter of a megabyte instead of 57 MB on the disk, and nothing that runs while no key is pressed.

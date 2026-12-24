@@ -1,0 +1,5 @@
+{
+  "version": "1.0.0",
+  "sha256": "3205625fff1067878b96bc7e721a898c282b79b66fe2699e730d142603fd874d",
+  "notes": "First version: a Soundpad plugin of our own, written from scratch. Keys: Play Sound, Stop, Pause, Random Sound and Record."
+}

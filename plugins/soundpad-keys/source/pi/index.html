@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Soundpad Keys settings</title>
+<style>
+  :root { --bg:#232529; --field:#30333a; --line:#3c4049; --text:#e8ebf0; --muted:#9aa2ae; --accent:#4adea0; --good:#4ade80; --bad:#f85149; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", Arial, sans-serif; }
+  ::-webkit-scrollbar { display: none; }
+  .wrap { padding: 10px 12px 16px; }
+  h2 { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .row > label { width: 110px; flex: none; color: var(--muted); }
+  .row > .grow { flex: 1; min-width: 0; }
+  select, input[type=search] { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; outline: none; }
+  select:focus, input:focus { border-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px 118px; }
+  .status { display: flex; align-items: center; gap: 8px; background: var(--field); border-radius: 6px; padding: 7px 9px; margin: 4px 0 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .status .txt { flex: 1; min-width: 0; }
+  .hint { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+  .bad { color: var(--bad); }
+  .hidden { display: none !important; }
+  button { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="status"><span class="dot" id="dot"></span><span class="txt" id="status">Asking Soundpad…</span><button id="reload">Reload</button></div>
+
+  <div id="move" class="hidden">
+    <h2>Old Soundpad plugin</h2>
+    <div class="hint" id="moveText"></div>
+    <button id="moveButton"></button>
+  </div>
+
+  <div id="key">
+    <h2>This key</h2>
+    <div class="row only-play"><label for="search">Search</label><div class="grow"><input type="search" id="search" placeholder="Part of the name" /></div></div>
+    <div class="row only-play only-random"><label for="category">Category</label><div class="grow"><select id="category"></select></div></div>
+    <div class="row only-play"><label for="sound">Sound</label><div class="grow"><select id="sound"></select></div></div>
+    <div class="hint bad only-play" id="gone"></div>
+    <div class="check only-play"><input type="checkbox" id="hold" /><label for="hold">Only while the key is held</label></div>
+    <div class="check only-play"><input type="checkbox" id="name" /><label for="name">Show the sound's name</label></div>
+    <div class="hint only-pause">Pauses the sound that is playing. Press again to carry on.</div>
+    <div class="hint only-stop">Stops the sound that is playing.</div>
+    <div class="hint only-record">Records for as long as you hold the key. Soundpad adds the recording as a new sound.</div>
+  </div>
+
+  <div id="updateRow"></div>
+</div>
+<script src="update-row.js"></script>
+<script>
+(function () {
+  var ws = null, uuid = '', action = '', does = '', settings = {}, st = null, looking = null; // looking: the category that is shown, null = the sound's own
+  function $(id) { return document.getElementById(id); }
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+  function toPlugin(payload) { send({ event: 'sendToPlugin', action: action, context: uuid, payload: payload }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // Only when it is different: writing a list again would close it while it is open.
+  function html(id, text) { if ($(id).shown !== text) $(id).innerHTML = $(id).shown = text; }
+  function show(id, yes) { $(id).classList.toggle('hidden', !yes); }
+  function save() { send({ event: 'setSettings', context: uuid, payload: settings }); toPlugin({ type: 'settings', settings: settings }); render(); }
+  function option(value, text) { return '<option value="' + esc(value) + '">' + esc(text) + '</option>'; }
+  function many(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
+
+  function render() {
+    if (!st) return;
+    var open = !st.problem, all = st.sounds;
+    $('dot').style.background = open ? 'var(--good)' : 'var(--bad)';
+    var total = {}; all.forEach(function (s) { total[s.index] = 1; });
+    $('status').textContent = open ? 'Soundpad is open · ' + many(Object.keys(total).length, 'sound') : st.problem + (/not open/.test(st.problem) ? '. Open it and press Reload.' : '');
+
+    var own = settings.CategorySelect || '';
+    html('category', option('', does === 'random' ? 'All sounds' : 'All categories') + st.categories.map(function (c) { return option(c.name, c.name); }).join('')
+      + (own && !st.categories.some(function (c) { return c.name === own; }) ? option(own, own) : ''));
+    if (does === 'random') $('category').value = own;
+    if (does === 'play') {
+      var part = $('search').value.trim().toLowerCase(), now = all.find(function (s) { return s.index === st.sound; });
+      var category = looking !== null ? looking : part ? '' : now ? now.category : own;
+      $('category').value = category;
+      // Sounds with the same name: the file tells them apart.
+      var titles = {}; all.forEach(function (s) { (titles[s.title] = titles[s.title] || {})[s.index] = 1; });
+      var label = function (s) { return s.title + (Object.keys(titles[s.title]).length > 1 ? ' (' + s.file.split('\\').pop() + ')' : ''); };
+      var seen = {}, some = all.filter(function (s) {
+        if (seen[s.index] || (category && s.category !== category) || (part && s.title.toLowerCase().indexOf(part) < 0)) return false;
+        return seen[s.index] = true;
+      });
+      var chosen = now ? String(now.index) : '';
+      html('sound', (now && seen[now.index] ? '' : option(chosen, now ? label(now) : settings.SoundSelect || 'Choose a sound')) + some.map(function (s) { return option(s.index, label(s)); }).join(''));
+      $('sound').value = chosen;
+      $('gone').textContent = open && settings.SoundSelect && !now ? 'This sound is not in Soundpad any more. Choose another one.' : '';
+      $('hold').checked = !!settings.PTPModeCheck;
+      $('name').checked = !!settings.ShowTitleCheck;
+    }
+
+    var m = st.moved, last = m && m.last, back = m && m.canGoBack && !m.old && last && last.ok && !last.back && m.mine > 0;
+    show('move', m && (m.old || back || (last && !last.ok)));
+    if (m) {
+      $('moveText').textContent = m.busy ? 'The Ajazz software closes now and opens again by itself.'
+        : (last && !last.ok ? 'That did not work, and nothing was changed: ' + last.message + ' ' : '')
+        + (m.old ? many(m.old, 'key') + ' on ' + many(m.oldPages, 'page') + ' still use the old plugin. Moving keeps their places, sounds, titles and pictures. The Ajazz software closes for a moment. The old plugin stays installed.'
+          : back ? many(last.keys, 'key') + ' moved over. If something is not right, you can give them back to the old plugin.' : '');
+      $('moveButton').textContent = m.busy ? 'Moving…' : back ? 'Move them back' : 'Move ' + (m.old === 1 ? 'it' : 'them') + ' to this plugin';
+      $('moveButton').disabled = !!m.busy;
+      $('moveButton').onclick = function () { toPlugin({ type: 'move', back: !!back }); };
+      show('moveButton', m.old || back);
+    }
+  }
+
+  var updateRow = UpdateRow($('updateRow'), 'Soundpad Keys', toPlugin);
+  function bind() {
+    ['play', 'random', 'pause', 'stop', 'record'].forEach(function (d) {
+      document.querySelectorAll('.only-' + d).forEach(function (e) { if (!e.classList.contains('only-' + does)) e.classList.add('hidden'); });
+    });
+    $('reload').onclick = function () { toPlugin({ type: 'reload' }); };
+    $('search').oninput = function () { looking = null; render(); };
+    $('category').onchange = function () { if (does === 'random') { settings.CategorySelect = this.value; save(); } else { looking = this.value; render(); } };
+    $('sound').onchange = function () {
+      var index = Number(this.value), s = st.sounds.find(function (x) { return x.index === index; });
+      if (!s) return;
+      settings.SoundSelect = s.title; settings.CategorySelect = s.category; settings.File = s.file; settings.SoundIndexInput = String(s.index);
+      st.sound = s.index;
+      save();
+    };
+    $('hold').onchange = function () { settings.PTPModeCheck = this.checked; save(); };
+    $('name').onchange = function () { settings.ShowTitleCheck = this.checked; save(); };
+  }
+  window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, appInfo, actionInfo) {
+    uuid = inUUID;
+    try { var info = JSON.parse(actionInfo || '{}'); action = info.action || ''; settings = (info.payload && info.payload.settings) || {}; } catch (e) {}
+    does = action.split('.').pop();
+    bind();
+    ws = new WebSocket('ws://127.0.0.1:' + port);
+    ws.onopen = function () {
+      send({ event: registerEvent, uuid: uuid });
+      send({ event: 'getSettings', context: uuid });
+      toPlugin({ type: 'hello' });
+    };
+    ws.onmessage = function (e) {
+      var msg; try { msg = JSON.parse(e.data); } catch (_) { return; }
+      var p = msg.payload || {};
+      if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; render(); updateRow.show(p.update); }
+    };
+  };
+})();
+</script>
+</body>
+</html>

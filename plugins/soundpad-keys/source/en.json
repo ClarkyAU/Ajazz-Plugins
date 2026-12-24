@@ -1,0 +1,26 @@
+{
+  "Name": "Soundpad Keys",
+  "Description": "Plays the sounds of your Soundpad, and brings the keys of the old Soundpad plugin over.",
+  "Category": "Soundpad Keys",
+  "com.clarkyau.soundpad.play": {
+    "Name": "Play Sound",
+    "Tooltip": "Plays a sound from Soundpad. Also when its place in the list has changed."
+  },
+  "com.clarkyau.soundpad.stop": {
+    "Name": "Stop",
+    "Tooltip": "Stops the sound that is playing."
+  },
+  "com.clarkyau.soundpad.pause": {
+    "Name": "Pause",
+    "Tooltip": "Pauses the sound, or carries on."
+  },
+  "com.clarkyau.soundpad.random": {
+    "Name": "Random Sound",
+    "Tooltip": "Plays any sound, or any sound from one category."
+  },
+  "com.clarkyau.soundpad.record": {
+    "Name": "Record",
+    "Tooltip": "Records for as long as you hold the key. Soundpad adds the recording as a new sound."
+  },
+  "Localization": {}
+}
