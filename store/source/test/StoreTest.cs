@@ -353,6 +353,15 @@ static class StoreTest
         Check(Visible<System.Windows.Shapes.Path>(window).Count(p => p.Data != null && p.ActualWidth > 0) >= 4, "the sidebar has its icons");
         var boxes = Visible<System.Windows.Controls.CheckBox>(window).ToList();
         Check(boxes.Count >= 3 && boxes.All(b => b.IsEnabled), "the repo switches can be used after loading", string.Join(" ", boxes.Select(b => b.IsEnabled)));
+        // Screen readers choose a page like this, without a click.
+        var visited = new List<string>();
+        foreach (var b in Visible<System.Windows.Controls.RadioButton>(window).ToList())
+        {
+            b.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            visited.Add(m.Title + Visible<System.Windows.Controls.RadioButton>(window).Count(x => x.IsChecked == true));
+        }
+        Check(string.Join(" ", visited.OrderBy(v => v, StringComparer.Ordinal)) == "All plugins1 Installed1 Settings1 Updates1", "every page can be reached without a mouse", string.Join(" ", visited));
         m.GoAll.Execute(null);
         Picture(m, "22-two-repos");
 

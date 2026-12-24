@@ -137,13 +137,13 @@
           <TextBlock Text="Ajazz" FontSize="22" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
           <TextBlock Text="Plugin Store" FontSize="15" Foreground="#FFFFFF" Margin="0,-3,0,0"/>
         </StackPanel>
-        <RadioButton DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Margin="10,1,10,14" Command="{Binding GoSettings}" IsChecked="{Binding OnSettings, Mode=OneWay}" Content="Settings" Tag="M0,4 H9 M13,4 H16 M0,12 H3 M7,12 H16 M9,4 A2,2 0 1 1 13,4 A2,2 0 1 1 9,4 M3,12 A2,2 0 1 1 7,12 A2,2 0 1 1 3,12"/>
+        <RadioButton DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Margin="10,1,10,14" Command="{Binding GoSettings}" IsChecked="{Binding OnSettings}" Content="Settings" Tag="M0,4 H9 M13,4 H16 M0,12 H3 M7,12 H16 M9,4 A2,2 0 1 1 13,4 A2,2 0 1 1 9,4 M3,12 A2,2 0 1 1 7,12 A2,2 0 1 1 3,12"/>
         <StackPanel>
-          <RadioButton Style="{StaticResource Nav}" Command="{Binding GoAll}" IsChecked="{Binding OnAll, Mode=OneWay}" Content="All plugins" Tag="M1,1 H6.5 V6.5 H1 Z M9.5,1 H15 V6.5 H9.5 Z M1,9.5 H6.5 V15 H1 Z M9.5,9.5 H15 V15 H9.5 Z"/>
-          <RadioButton Style="{StaticResource Nav}" Command="{Binding GoInstalled}" IsChecked="{Binding OnInstalled, Mode=OneWay}" Tag="M1,8.5 L6,13.5 L15,3" AutomationProperties.Name="Installed">
+          <RadioButton Style="{StaticResource Nav}" Command="{Binding GoAll}" IsChecked="{Binding OnAll}" Content="All plugins" Tag="M1,1 H6.5 V6.5 H1 Z M9.5,1 H15 V6.5 H9.5 Z M1,9.5 H6.5 V15 H1 Z M9.5,9.5 H15 V15 H9.5 Z"/>
+          <RadioButton Style="{StaticResource Nav}" Command="{Binding GoInstalled}" IsChecked="{Binding OnInstalled}" Tag="M1,8.5 L6,13.5 L15,3" AutomationProperties.Name="Installed">
             <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding InstalledCount}" Foreground="#CFE9EC" FontWeight="Normal"/><TextBlock Text="Installed"/></DockPanel>
           </RadioButton>
-          <RadioButton Style="{StaticResource Nav}" Command="{Binding GoUpdates}" IsChecked="{Binding OnUpdates, Mode=OneWay}" Tag="M8,1 V10 M4,6.5 L8,10.5 L12,6.5 M1.5,14.5 H14.5" AutomationProperties.Name="Updates">
+          <RadioButton Style="{StaticResource Nav}" Command="{Binding GoUpdates}" IsChecked="{Binding OnUpdates}" Tag="M8,1 V10 M4,6.5 L8,10.5 L12,6.5 M1.5,14.5 H14.5" AutomationProperties.Name="Updates">
             <DockPanel>
               <Border DockPanel.Dock="Right" Background="{StaticResource Accent}" CornerRadius="9" Padding="5,0" Height="18" MinWidth="18" VerticalAlignment="Center" Visibility="{Binding HasUpdates, Converter={StaticResource Show}}"><TextBlock Text="{Binding Updates}" Foreground="{StaticResource OnAccent}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
               <TextBlock Text="Updates"/>

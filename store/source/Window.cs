@@ -214,10 +214,10 @@ namespace AjazzPluginStore
         public ICommand Back { get; private set; }
         // The sidebar keeps showing where a plugin was opened from.
         Page Section { get { return page == Page.Plugin ? back : page; } }
-        public bool OnAll { get { return Section == Page.All; } }
-        public bool OnInstalled { get { return Section == Page.Installed; } }
-        public bool OnUpdates { get { return Section == Page.Updates; } }
-        public bool OnSettings { get { return page == Page.Settings; } }
+        public bool OnAll { get { return Section == Page.All; } set { if (value && Section != Page.All) Go(Page.All); } }
+        public bool OnInstalled { get { return Section == Page.Installed; } set { if (value && Section != Page.Installed) Go(Page.Installed); } }
+        public bool OnUpdates { get { return Section == Page.Updates; } set { if (value && Section != Page.Updates) Go(Page.Updates); } }
+        public bool OnSettings { get { return page == Page.Settings; } set { if (value && page != Page.Settings) Go(Page.Settings); } }
         public bool OnPlugin { get { return page == Page.Plugin; } }
         public bool OnTiles { get { return page <= Page.Updates; } }
         public Row Selected { get { return selected; } }
