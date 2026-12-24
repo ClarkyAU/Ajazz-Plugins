@@ -2,11 +2,11 @@
 // Shared updater: edit it in shared/updater and run `node shared/updater/sync.js`.
 //
 // Makes the release files for the version that was just built:
-//   ../releases/<id>-<version>.zip          ready to install (unzip, run install.bat)
+//   ../releases/<id>-<version>.zip          what the Ajazz Plugin Store and the Update button install
 //   ../releases/<id>-<version>-source.zip   everything in source/
 //   ../latest.json                          version, sha256 and notes. The Update button in every
 //                                           installed copy reads this file from the main branch,
-//                                           so merging it into main is what publishes the update.
+//                                           so pushing it to main is what publishes the update.
 // Run it after the plugin's build and tests: node updater/release.js
 const fs = require('fs');
 const path = require('path');
@@ -30,26 +30,49 @@ function copyFile(from, to) {
   fs.writeFileSync(to, (bom ? '\uFEFF' : '') + text);
 }
 
+// Compiles a small program with the C# compiler that is part of Windows (C# 5).
+function compile(out, sources, { refs = [], window = false, main } = {}) {
+  const net = path.join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319');
+  try {
+    execFileSync(path.join(net, 'csc.exe'), ['/nologo', '/optimize+', '/platform:x64', '/warnaserror+', '/codepage:65001', window ? '/target:winexe' : '/target:exe', ...(main ? ['/main:' + main] : []),
+      ...refs.map((r) => '/r:' + path.join(net, r + '.dll')), '/out:' + path.resolve(out), ...sources.map((f) => path.resolve(f))], { encoding: 'utf8' });
+  } catch (e) { throw new Error(e.stdout || e.message); }
+}
+
+// The options every plugin's index.js is bundled with. Names are kept, so errors in plugin.log stay readable.
+const BUNDLE = { bundle: true, platform: 'node', target: 'node20', format: 'cjs', minifySyntax: true, minifyWhitespace: true, external: ['bufferutil', 'utf-8-validate'], legalComments: 'none', logLevel: 'warning' };
+
 // For the plugin's build script: adds the updater's own files to the built plugin folder.
 function addUpdater(out) {
-  copyFile(path.join(__dirname, 'update.ps1'), path.join(out, config.release.code, 'update.ps1'));
+  compile(path.join(out, config.release.code, 'update.exe'), ['Update.cs', 'PluginFolder.cs'].map((f) => path.join(__dirname, f)),
+    { window: true, refs: ['System', 'System.Core', 'System.Management', 'System.Web.Extensions', 'System.IO.Compression', 'System.IO.Compression.FileSystem'] });
   copyFile(path.join(__dirname, 'update-row.js'), path.join(out, config.release.panel, 'update-row.js'));
 }
 
-// The contents of the install zip: the plugin folder with the installer next to it. Tests run in the
-// built folder, so logs and saved files they left there are not taken along.
-function stage(dir, built = BUILT) {
+// The contents of the install zip: the plugin folder with plugin.json next to it. Tests run in the
+// built folder, so logs and saved files they left there are not taken along. Returns the folder they are in.
+function stage(dir, { built = BUILT, old } = {}) {
   if (!fs.existsSync(built)) throw new Error('Build the plugin first');
-  const skip = [...config.keep, config.result, ...(config.release.skip || [])];
+  if (old && old.folder) dir = path.join(dir, old.folder);
+  const skip = [...config.keep, config.result], plugin = path.join(dir, config.folder);
   for (const f of walk(built)) {
     if (skip.some((s) => f === s || f.startsWith(s + '/'))) continue;
-    fs.mkdirSync(path.dirname(path.join(dir, config.folder, f)), { recursive: true });
-    fs.copyFileSync(path.join(built, f), path.join(dir, config.folder, f));
+    fs.mkdirSync(path.dirname(path.join(plugin, f)), { recursive: true });
+    fs.copyFileSync(path.join(built, f), path.join(plugin, f));
   }
-  const own = config.release.installer; // this plugin has its own installer
-  const files = own ? fs.readdirSync(path.join(ROOT, own)).map((f) => path.join(ROOT, own, f)) : ['install.bat', 'uninstall.bat', 'install.ps1', 'plugin.json'].map((f) => path.join(__dirname, f));
-  for (const f of files) copyFile(f, path.join(dir, path.basename(f)));
-  for (const [name, from] of Object.entries(config.release.extra || {})) copyFile(path.join(ROOT, from), path.join(dir, name));
+  copyFile(path.join(__dirname, 'plugin.json'), path.join(dir, 'plugin.json'));
+  // Versions from before update.exe, and store 1.1.0, still install with these scripts and look for these files in the
+  // plugin folder. When nobody has those any more, "old" in plugin.json can go, and with the last one the folder `old`.
+  if (old) {
+    const scripts = path.join(ROOT, old.scripts || 'updater/old');
+    for (const f of fs.readdirSync(scripts)) copyFile(path.join(scripts, f), path.join(dir, f));
+    if (old.installer) copyFile(path.join(scripts, 'install.ps1'), path.join(dir, old.installer));
+    for (const f of old.files) {
+      fs.mkdirSync(path.dirname(path.join(plugin, f)), { recursive: true });
+      fs.writeFileSync(path.join(plugin, f), '# Not used. The version before this one looks for this file when it updates.\r\n');
+    }
+  }
+  return dir;
 }
 
 const walk = (dir, base = dir) => fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))
@@ -97,7 +120,7 @@ function release() {
   if (fs.existsSync(zip) && !process.argv.includes('--replace')) throw new Error(`${path.basename(zip)} exists already. Raise the version, or add --replace if it was never pushed.`);
   fs.mkdirSync(out, { recursive: true });
   const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'release-'));
-  try { stage(tmp); writeZip(zip, tmp, walk(tmp)); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  try { stage(tmp, { old: config.release.old }); writeZip(zip, tmp, walk(tmp)); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   // Source zip: what is in git here, plus new files that are not ignored.
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter((f) => f && fs.existsSync(path.join(ROOT, f)));
@@ -108,5 +131,5 @@ function release() {
   console.log(`${config.id} ${version}: both zips and latest.json written`);
 }
 
-module.exports = { addUpdater, stage, versionOf, writeZip, walk };
+module.exports = { BUNDLE, compile, addUpdater, stage, versionOf, writeZip, walk };
 if (require.main === module) release();

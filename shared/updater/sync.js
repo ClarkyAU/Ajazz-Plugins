@@ -7,20 +7,26 @@ const fs = require('fs');
 const path = require('path');
 
 const PLUGINS = path.join(__dirname, '..', '..', 'plugins');
-const FILES = ['update.js', 'update.ps1', 'update-row.js', 'release.js', 'update-test.js'];
-const INSTALLER = ['install.ps1', 'install.bat', 'uninstall.bat']; // unless the plugin has its own
+const FILES = ['update.js', 'web.js', 'Update.cs', 'PluginFolder.cs', 'update-row.js', 'release.js', 'update-test.js'];
+const OLD = fs.existsSync(path.join(__dirname, 'old')) ? fs.readdirSync(path.join(__dirname, 'old')).map((f) => 'old/' + f) : [];
 const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n'); } catch (_) { return null; } };
+const check = process.argv.includes('--check');
 let differs = 0;
 for (const name of fs.readdirSync(PLUGINS)) {
   const dir = path.join(PLUGINS, name, 'source', 'updater');
-  const config = read(path.join(dir, 'plugin.json'));
-  if (!config) continue;
-  for (const f of [...FILES, ...(JSON.parse(config).release.installer ? [] : INSTALLER)]) {
-    if (read(path.join(dir, f)) === read(path.join(__dirname, f))) continue;
+  if (!fs.existsSync(path.join(dir, 'plugin.json'))) continue;
+  const { old } = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')).release;
+  const want = old && !old.scripts ? [...FILES, ...OLD] : FILES;
+  const have = fs.readdirSync(dir, { recursive: true }).map((f) => f.replace(/\\/g, '/')).filter((f) => f !== 'plugin.json' && f !== 'old');
+  for (const f of new Set([...want, ...have])) {
+    const from = want.includes(f) ? read(path.join(__dirname, f)) : null;
+    if (read(path.join(dir, f)) === from) continue;
     differs++;
-    console.log(`${process.argv.includes('--check') ? 'differs' : 'copied'}: ${name}/source/updater/${f}`);
-    if (!process.argv.includes('--check')) fs.copyFileSync(path.join(__dirname, f), path.join(dir, f));
+    console.log(`${check ? 'differs' : from === null ? 'removed' : 'copied'}: ${name}/source/updater/${f}`);
+    if (check) continue;
+    if (from === null) fs.rmSync(path.join(dir, f));
+    else { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(__dirname, f), path.join(dir, f)); }
   }
 }
 if (!differs) console.log('Every plugin has the shared updater as it is here.');
-process.exit(differs && process.argv.includes('--check') ? 1 : 0);
+process.exit(differs && check ? 1 : 0);
