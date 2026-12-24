@@ -12,6 +12,7 @@ const render = require('./render');
 const model = require('./tuya/model');
 const { Hub } = require('./tuya/hub');
 const { REGIONS } = require('./tuya/cloud');
+const { Updater } = require('../updater/update');
 
 const ID = 'com.clarkyau.smarthome';
 const OLD_ID = 'dev.smarthome.tuya';
@@ -111,6 +112,10 @@ const PORT = args.port || process.argv[3];
 const PLUGIN_UUID = args.pluginUUID || process.argv[5];
 const REGISTER_EVENT = args.registerEvent || process.argv[7] || 'registerPlugin';
 log('starting', { port: PORT, node: process.version, folder: PLUGIN_DIR });
+
+const updater = new Updater({ config: require('../updater/plugin.json'), current: require('../package.json').version, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log('update: ' + m) });
+updater.on('change', () => sendPanelState());
+updater.start();
 
 const deviceInfo = new Map();
 try {
@@ -441,6 +446,7 @@ function sendPanelState() {
       hasCreds: hasCreds(),
       setupVisible: setupVisible(),
       devices: hub.listForPanel(),
+      update: updater.view(),
     },
   });
 }
@@ -448,6 +454,7 @@ function sendPanelState() {
 function onPanelMessage(msg) {
   const p = msg.payload || {};
   if (msg.context && keys.has(msg.context)) { piContext = msg.context; piAction = msg.action; }
+  if (updater.onPanel(p.type)) return;
   switch (p.type) {
     case 'hello':
       sendPanelState();

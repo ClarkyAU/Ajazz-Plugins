@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It puts a **Moza R5 wheel base into Standby or back into Work Mode** from one key, and can do it **automatically when the cockpit smart plug turns on or off**. Moza Pit House has this switch (Base > Miscellaneous > Current Mode) but no shortcut for it, and Moza's own SDK has no call for it.
 
 - **Plugin ID:** `com.clarkyau.mozabase`
-- **Version:** 0.5.0 (23 Oct 2026)
+- **Version:** 0.6.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, Moza Pit House installed in its normal place, and a Moza R5 on USB. Nothing else to install: it runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 - **Made with:** a Moza R5 base and Pit House 1.4.1.13. Other Moza bases use the same command in the open-source Boxflat project but are untested here.
 
@@ -43,11 +43,15 @@ Not tested: other Moza bases, other Pit House versions, plugs that are not Tuya 
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.mozabase-0.5.0.zip` and unzip the whole thing.
+1. Download `releases/com.clarkyau.mozabase-0.6.0.zip` and unzip the whole thing.
 2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your settings are kept.
 3. Drag the **Moza** key onto the deck. Press it once to learn the mode.
 
-To remove it, double-click `uninstall.bat` from the same unzipped folder. (The `install.bat` and `uninstall.bat` beside this README are the same files; they only work next to the unzipped plugin folder.)
+To remove it, double-click `uninstall.bat` from the same unzipped folder.
+
+## Updates
+
+In the settings of any Moza key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your settings are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 0.6.0 is the first version with this button, so installing it is the last time you need the zip.
 
 ## Known limits
 
@@ -58,6 +62,6 @@ To remove it, double-click `uninstall.bat` from the same unzipped folder. (The `
 ## Folder
 
 - `releases/` the installable zip and the source zip
-- `source/` full source: `src/`, `pkg/` (manifest, settings panel, installers), `tools/` (build, package, tests, key renderer), `package.json`
+- `source/` full source: `src/`, `pkg/` (manifest, settings panel), `updater/` (Update button, installer and release script), `tools/` (build, tests, key renderer), `package.json`
 - `NOTES.md` decisions, protocol details and lessons
 - `CHANGELOG.md` version history

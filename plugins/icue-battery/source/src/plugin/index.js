@@ -7,11 +7,12 @@ const { realPosition, groupKeys } = require('./layout');
 const render = require('./render');
 const { kindName } = require('./icons');
 const helperHost = require('./helperHost');
+const { Updater } = require('../../updater/update');
 
 const PLUGIN_ID = 'com.clarkyau.icuebattery';
 const ACTION_HEADSET = PLUGIN_ID + '.headset';
 const ACTION_SETUP = PLUGIN_ID + '.setup';
-const VERSION = '1.0.1';
+const VERSION = '1.1.0';
 
 // ---- start-up arguments ---------------------------------------------------------------------
 const argv = process.argv.slice(2);
@@ -42,6 +43,8 @@ const lastKnown = new Map();   // device id -> { id, model, kind, props }
 let blink = false;
 let groups = new Map();
 let ws = null;
+const updater = new Updater({ config: require('../../updater/plugin.json'), current: VERSION, pluginDir: log.dir, scriptDir: __dirname, log: (m) => log.info('Update: ' + m) });
+updater.on('change', () => keys.forEach(pushState));
 
 const dataDir = path.join(log.dir, 'data');
 const lastFile = path.join(dataDir, 'last.json');
@@ -270,7 +273,7 @@ function pushState(key) {
       devices: allDevices(), roles: dev ? availableRoles(dev) : ['battery', 'connection'],
       current: dev ? { id: dev.id, name: dev.model, kind: dev.kind, present: dev.present, charging: !!dev.charging, battery: dev.level != null ? dev.level : dev.props.battery, viaReceiver: !!dev.viaReceiver } : null,
       receiver: { ok: !!(hs.hid && hs.hid.ok && hidFresh()), note: hs.hid ? hs.hid.note : 'waiting', pid: hs.hid ? hs.hid.pid : '' },
-      version: VERSION,
+      version: VERSION, update: updater.view(),
     },
   });
 }
@@ -394,6 +397,7 @@ function onMessage(raw) {
     case 'sendToPlugin': {
       const key = keys.get(msg.context);
       if (!key) break;
+      if (updater.onPanel(p.type)) break;
       if (p.type === 'hello') { inspectors.set(msg.context, msg.action); pushState(key); }
       else if (p.type === 'settings') applySettings(key, p.settings);
       else if (p.type === 'global') { setGlobals(Object.assign({}, p.settings, { setupSeen: true })); redrawAll(); }
@@ -428,4 +432,5 @@ setInterval(() => { tick++; if (tick % 2 === 0) blink = !blink; keys.forEach(dra
 setInterval(() => keys.forEach(pushState), 3000);
 process.on('uncaughtException', (e) => log.error('Uncaught: ' + e.stack));
 process.on('unhandledRejection', (e) => log.error('Unhandled: ' + (e && e.stack || e)));
+updater.start();
 connect();

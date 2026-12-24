@@ -138,6 +138,9 @@
     </div>
   </details>
 
+  <div id="updateRow"></div>
+
+<script src="update-row.js"></script>
 <script>
 (function () {
   'use strict';
@@ -308,6 +311,8 @@
 
   function renderAll() { renderKey(); renderAccount(); renderDevices(); }
 
+  var updateRow = UpdateRow($('updateRow'), 'Smart Home', toPlugin);
+
   window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, appInfo, actionInfo) {
     uuid = inUUID;
     var info = {};
@@ -336,6 +341,7 @@
       } else if (msg.event === 'sendToPropertyInspector' && msg.payload && msg.payload.type === 'state') {
         state = msg.payload;
         renderAll();
+        updateRow.show(state.update);
       }
     };
   };

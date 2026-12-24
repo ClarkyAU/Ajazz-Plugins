@@ -411,7 +411,7 @@ function checkAll(h, label) {
   await scenario('plugin runs on Node 20, logs the device properties, exits when the host closes', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     await h.settle(500);
-    assert.ok(/Starting iCUE Battery 1\.0\.1\. Node v20/.test(h.log()) || process.version.indexOf('v20') !== 0, 'log: ' + h.log().split('\n')[0]);
+    assert.ok(h.log().includes('Starting iCUE Battery ' + require('../manifest.json').Version + '. Node v20') || process.version.indexOf('v20') !== 0, 'log: ' + h.log().split('\n')[0]);
     assert.ok(/Device HS80 MAX WIRELESS \(type 8\): iCUE offers properties \[1,2,3,4,5,9\]/.test(h.log()), 'device line missing');
     await h.stop();
     assert.ok(h.host.exited, 'plugin should exit after the host closes');

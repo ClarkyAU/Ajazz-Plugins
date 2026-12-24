@@ -33,14 +33,16 @@ Everything is read through Corsair's official iCUE SDK. The plugin only reads; i
 ## Build / test / package
 ```
 npm install
-node tools/build.js --zip          # build/ and dist/*.zip
-NODE20=/path/to/node20 node test/run-tests.js
+npm run build                      # build/
+NODE20=/path/to/node20 npm test    # the plugin, then the Update button (needs Windows)
+npm run release                    # build, then both zips in ../releases and ../latest.json (merging it publishes the update)
 pwsh tools/check-cs.ps1            # compile-checks Helper.cs as C# 5 (what Windows PowerShell 5.1 understands)
 node tools/make-icons.js           # redraws static/*.png
 ```
 The tests run the real built plugin against a fake Ajazz host (`test/harness.js`) and a fake helper
 (`test/fake-helper.js`), check every key image against the AKP153E quirks (`test/checks.js`) and write preview
-images of the whole deck to `test/out/`.
+images of the whole deck to `test/out/`. `updater/` (Update button, installer, release script) is shared with other plugins:
+see `shared/updater/README.md` in the repo.
 
 ## Not covered by tests (needs the real PC)
 Everything below was confirmed on the author's PC with an HS80 MAX Wireless except where noted.

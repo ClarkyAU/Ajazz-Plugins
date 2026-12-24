@@ -1,6 +1,6 @@
 # Smart Home plugin for the Ajazz AKP153E (Stream Dock software)
 
-Plugin ID `com.clarkyau.smarthome` · author clarkyau · version 2.0.0
+Plugin ID `com.clarkyau.smarthome` · author clarkyau · version 2.1.0
 
 Controls Tuya-based Wi-Fi devices (Smart Life app, Arlec Grid Connect,
 Brilliant, Mirabella, …) from Ajazz / Stream Dock keys. Devices are reached
@@ -15,9 +15,9 @@ scripts run on it.
 
 ```
 npm install
-npm run build      # -> dist/ (installable plugin + install.bat/uninstall.bat)
+npm run build      # -> dist/
 npm test           # every test, on Node 20.8.1
-npm run package    # -> release/SmartHome-<ver>.zip and SmartHome-<ver>-source.zip
+npm run release    # build, then both zips in ../releases and ../latest.json (merging it publishes the update)
 ```
 
 `plugin/index.js` is one esbuild bundle. Key images are drawn as SVG and
@@ -38,6 +38,7 @@ npm test
 | `test/cloud.test.js` | Cloud sign-in, device list, local keys, data point mapping; every request's signature verified by **Tuya's tuya-connector-python**. |
 | `test/e2e.test.js` | The built plugin run by a fake Ajazz host (`test/fake-host.js`: AKP153E hardware-order coordinates, 6x3 deck with the side screen) against simulated devices + fake cloud: Setup key flow and messages, automatic and chosen "Shows", joining / standing alone, shared slider and graph, main keys vs side screen, presses, changes made elsewhere, network-scan fallback, restart without cloud, no secrets in the log. Writes whole-deck pictures to `test/previews/`. |
 | `test/image-check.js` | Run on **every** image the plugin sends: PNG valid and 144x144 and not blank; SVG data URLs free of `#`, `%`, `url(` and tspan edge spaces; no text under 19 px; every piece of text inside its own key. |
+| `updater/update-test.js` | The Update button and the installer, on Windows, with a pretend plugins folder. |
 | `test/migration.test.js` | Moving over from `dev.smarthome.tuya`: the old folder's handover code passes the saved account details on; the new plugin imports them, upgrades old key settings (incl. old colour/style), keeps the device list and removes the old folder. |
 
 ## Layout
@@ -56,7 +57,8 @@ src/tuya/hub.js         device list cache (devices.json), connections, fallback
 propertyInspector/      settings panel
 plugin-files/           manifest.json, en.json, README.txt
 installer/              install.bat/.ps1, uninstall.bat/.ps1
-scripts/                build, icons, package
+updater/                Update button and release script (shared: see shared/updater/README.md in the repo)
+scripts/                build, icons
 test/                   tests, fake host, simulators (test/sim)
 ```
 

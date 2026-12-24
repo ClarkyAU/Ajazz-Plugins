@@ -18,3 +18,7 @@
 ## Known issues
 - Everything goes through Bambu's cloud, so a cloud block stops the plugin. A direct connection on the home network would avoid that; not built.
 - An empty AMS slot is recognised when it is reported with only its id, or with an empty type. Other firmware may report it differently.
+
+## Updates from GitHub (2.2.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.

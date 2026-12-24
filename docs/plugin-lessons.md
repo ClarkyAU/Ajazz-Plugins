@@ -82,6 +82,9 @@ Acting on a device state safely
 
 ## Build and test
 - Build, then test, then zip. Tests run the built bundle.
+- A release must not contain what tests left in the built folder (logs, saved data). Node on Windows gives `fs.cpSync`'s filter paths that start with `\\?\`, so comparing them with normal paths never matches.
+- Pictures with text that a build draws depend on the computer's fonts (without Inter, text changes or disappears). Store the finished pictures and let the build copy them.
+- Every plugin has an Update button: a new plugin gets `source/updater/plugin.json`, see `shared/updater/README.md`.
 - Build zip = plugin folder, install.bat, uninstall.bat, install.ps1, README. Source zip = source + scripts + tests, without node_modules, out/ and test/out/.
 - Fakes: Ajazz host (Node 20.8.1), a fake service (HTTPS/WS, self-signed, scripted, records calls).
 - Settings panel: headless Chromium. Check messages, visibility, and that an open select stays open.

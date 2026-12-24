@@ -7,7 +7,7 @@ Record of this plugin. Update it whenever a decision is made.
   (/root/.claude/projects/-home-claude/*.jsonl) holds earlier chats in the same session. On 2026-10-21
   Claude missed this and re-asked questions answered on 2026-10-20, which annoyed the user.
 - The user wants Claude to build, test, install and read logs itself. Never hand them commands to run.
-- Build/test: `node tools/build.js --zip`, `NODE20=/home/claude/tools/package/bin/node node test/run-tests.js`
+- Build/test: `node tools/build.js`, `NODE20=/home/claude/tools/package/bin/node node test/run-tests.js`
   (Node 20.8.1 unpacked in /home/claude/tools/package, PowerShell 7 in /home/claude/tools/pwsh for
   `tools/check-cs.ps1`).
 
@@ -63,3 +63,7 @@ Record of this plugin. Update it whenever a decision is made.
 - 1.2.0: test of the cable battery request (failed, see above).
 - 1.3.0 (2026-10-21, installed, zips delivered): listen-only; cable shows Charging.
 - On GitHub: plugins/mouse-info/, v1.3.0, 2026-11-13.
+
+## Updates from GitHub (1.4.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.

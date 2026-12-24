@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2.1.0 - 24 Dec 2026
+
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.
+- Updating keeps the log and the backup from the move to this plugin. Both used to be deleted.
+
 ## 2.0.0 - Oct 2026
 
 Rebuilt to the current plugin instructions, under a new ID: `com.clarkyau.smarthome` (the first version was `dev.smarthome.tuya`).

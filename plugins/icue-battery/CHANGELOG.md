@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 1.1.0 - 2026-12-24
+
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.
+- The Setup key's settings show the plugin's version under Version, no longer next to iCUE's.
+
 ## 1.0.1 - 2026-12-24
 
 - The USB receiver is now really checked at the interval you choose. Every request used to wait up to 24 seconds, because reading and writing shared one handle and Windows made the write wait for the pending read.

@@ -47,7 +47,7 @@
     <button id="rescan">Search again</button>
     <h2>iCUE</h2>
     <div class="hint">iCUE has to be running with <b>Settings › Software and Games › Enable SDK</b> switched on. Nothing else to install. This plugin only reads from your devices; it never changes them. Pressing the Setup key searches again.</div>
-    <div class="hint" id="version"></div>
+    <div class="hint" id="icueVersion"></div>
   </div>
 
   <div id="sec-key" class="hidden">
@@ -68,7 +68,10 @@
     <div class="hint" id="lowHint">The key flashes red at or below this level.</div>
     <div class="hint">Keys next to each other fill in Battery, Microphone and Connection, in reading order. Turn off Join to make a key stand alone, or pick what each key shows.</div>
   </div>
+
+  <div id="updateRow"></div>
 </div>
+<script src="update-row.js"></script>
 <script>
 (function () {
   var ws = null, uuid = '', action = '', settings = {}, globals = { device: 'auto', poll: 10 }, st = null;
@@ -112,7 +115,7 @@
         rows += '<tr><td>' + esc(d.name) + '</td><td class="r">' + esc(KINDS[d.kind] || 'Device') + '</td><td class="r">' + (d.present ? (d.battery != null ? d.battery + '%' : 'no battery') : 'not found') + '</td></tr>';
       }
       $('found').innerHTML = rows || '<tr><td>Nothing found yet.</td></tr>';
-      $('version').textContent = st ? 'iCUE ' + (st.icue || '?') + ' · iCUE Battery ' + st.version : '';
+      $('icueVersion').textContent = st && st.icue ? 'iCUE ' + st.icue : '';
     } else {
       $('shows').value = settings.shows || 'auto';
       $('join').checked = settings.join !== false;
@@ -127,6 +130,7 @@
       $('lowHint').classList.toggle('hidden', shownRole !== 'battery');
     }
   }
+  var updateRow = UpdateRow($('updateRow'), 'iCUE Battery', toPlugin);
   function bind() {
     $('device').onchange = function () { globals.device = this.value; saveGlobals(); render(); };
     $('poll').onchange = function () { globals.poll = parseInt(this.value, 10); saveGlobals(); render(); };
@@ -152,7 +156,7 @@
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { readGlobals(p.settings); render(); }
-      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; if (p.global) readGlobals(p.global); render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; if (p.global) readGlobals(p.global); render(); updateRow.show(p.update); }
     };
   }
   window.connectElgatoStreamDeckSocket = connect;

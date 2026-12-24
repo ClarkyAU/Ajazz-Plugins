@@ -1,7 +1,7 @@
 # Mouse Info — Ajazz AKP153E / Stream Dock plugin
 
 Battery, connection and profile for a wireless mouse, on the Ajazz "Stream Dock AJAZZ Global" software.
-ID `com.clarkyau.mouseinfo`, author clarkyau. Version 1.3.0.
+ID `com.clarkyau.mouseinfo`, author clarkyau. Version 1.4.0.
 
 ## Supported mice
 - **Glorious Model I 2 Wireless** (tested on real hardware), and the same-family Model O 2, D 2 and
@@ -38,8 +38,9 @@ Run `install.bat` from the install zip. It closes the Ajazz software, copies the
 ```
 npm install
 node tools/build.js          # build/com.clarkyau.mouseinfo.sdPlugin
-node tools/build.js --zip    # + dist/MouseInfo-<version>-install.zip and -source.zip
 NODE20=/path/to/node20 node test/run-tests.js
+node updater/update-test.js  # the Update button (needs Windows)
+npm run release              # build, then both zips in ../releases and ../latest.json (merging it publishes the update)
 ```
 The tests run the built plugin on Node 20 against a fake Ajazz host (`test/run-tests.js`) and a fake
 listener (`test/fake-listener.js`) with fake Glorious Core files (`test/fixtures/core`). Every key image is
@@ -52,5 +53,6 @@ PowerShell 5.1 accepts.
 - `src/` plugin (bundled into one `plugin/index.js` with esbuild): `index.js` host connection and keys,
   `mice.js` mouse state and message parsing, `core.js` Glorious Core profiles, `layout.js` positions and
   joining, `render.js` key images.
-- `runtime/` Windows listener. `pi/` settings panel. `installer/` install/uninstall scripts.
+- `runtime/` Windows listener. `pi/` settings panel. `updater/` Update button, installer and release script
+  (shared with other plugins: see `shared/updater/README.md` in the repo).
 - `tools/` build, icons, C# check. `test/` tests, fakes, fixtures.

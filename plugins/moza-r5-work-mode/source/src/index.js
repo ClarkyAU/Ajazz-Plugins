@@ -9,6 +9,7 @@ const keys = require('./keys');
 const frames = require('./frames');
 const serial = require('./serial');
 const { Watcher } = require('./cockpit');
+const { Updater } = require('../updater/update');
 
 const PLUGIN_DIR = path.resolve(__dirname, '..');
 const LOG_FILE = path.join(PLUGIN_DIR, 'plugin.log');
@@ -51,6 +52,8 @@ let error = null;
 let lastAction = '';
 let pending = null; // latest wanted target while busy: 0 work, 1 standby
 let plug = { state: 'unknown' };
+const updater = new Updater({ config: require('../updater/plugin.json'), current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log.info('Update: ' + m) });
+updater.on('change', () => sendPi());
 
 function keyState() {
   if (busy) return { state: 'busy' };
@@ -68,7 +71,7 @@ function setKey(context) {
 }
 function sendPi() {
   if (!piContext) return;
-  send({ event: 'sendToPropertyInspector', action: piAction, context: piContext, payload: { type: 'state', version: VERSION, mode, busy, error, lastAction, plug, settings } });
+  send({ event: 'sendToPropertyInspector', action: piAction, context: piContext, payload: { type: 'state', update: updater.view(), mode, busy, error, lastAction, plug, settings } });
 }
 function renderAll() { for (const c of contexts.keys()) setKey(c); sendPi(); }
 
@@ -107,7 +110,7 @@ const watcher = new Watcher({
   },
 });
 
-sd.on('open', () => { send({ event: registerEvent, uuid: pluginUUID }); log.info('Registered with Stream Dock'); watcher.start(); });
+sd.on('open', () => { send({ event: registerEvent, uuid: pluginUUID }); log.info('Registered with Stream Dock'); watcher.start(); updater.start(); });
 sd.on('close', () => { log.info('Stream Dock closed the connection; exiting'); process.exit(0); });
 sd.on('error', (e) => log.error('Stream Dock connection error', e.message));
 sd.on('message', (buf) => {
@@ -125,6 +128,7 @@ function handle(msg) {
     case 'sendToPlugin': {
       const p = msg.payload || {};
       piContext = msg.context; piAction = msg.action;
+      if (updater.onPanel(p.type)) break;
       if (p.cmd === 'settings') {
         if (typeof p.follow === 'boolean') settings.follow = p.follow;
         if (typeof p.plugName === 'string' && p.plugName.trim()) { if (p.plugName.trim() !== settings.plugName) { settings.plugName = p.plugName.trim(); watcher.reset(); } }

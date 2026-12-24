@@ -1,12 +1,12 @@
 {
   "name": "soundpad-patch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Soundpad right-sound patch for the Ajazz Stream Dock store plugin",
   "main": "index.js",
   "scripts": {
-    "test": "./test.sh",
-    "build": "./build.sh",
-    "package": "./package.sh"
+    "build": "node tools/build.js",
+    "test": "node tools/build.js && node --test test/patch.test.js && sh test/installer-test.sh && node updater/update-test.js",
+    "release": "node tools/build.js && node updater/release.js"
   },
   "keywords": [],
   "author": "",

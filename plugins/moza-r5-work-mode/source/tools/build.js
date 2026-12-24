@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
 const keys = require('../src/keys');
-const { toPng } = require('./render');
+const { toPng, FONTS } = require('./render');
 const pkg = require('../package.json');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -49,7 +49,15 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'static', 'plugin.png'), toPng(iconSvg(144)));
   fs.writeFileSync(path.join(OUT, 'static', 'category.png'), toPng(iconSvg(56)));
   fs.writeFileSync(path.join(OUT, 'static', 'actions', 'mode.png'), toPng(iconSvg(72)));
-  fs.writeFileSync(path.join(OUT, 'static', 'keys', 'mode.png'), toPng(keys.render({ state: 'checking' })));
+  // The key picture has text, so drawing it needs the Inter font. Builds use the stored one, which looks
+  // the same on every computer; --draw-keys draws it again.
+  const stored = path.join(ROOT, 'pkg', 'keys', 'mode.png');
+  if (process.argv.includes('--draw-keys')) {
+    if (!FONTS.every((f) => fs.existsSync(f))) throw new Error('The Inter font is not installed');
+    fs.writeFileSync(stored, toPng(keys.render({ state: 'checking' })));
+  }
+  copy(stored, path.join(OUT, 'static', 'keys', 'mode.png'));
+  require('../updater/release').addUpdater(OUT);
   const size = fs.statSync(path.join(OUT, 'plugin', 'index.js')).size;
   console.log(`Built ${OUT} (plugin/index.js ${Math.round(size / 1024)} KB)`);
 }

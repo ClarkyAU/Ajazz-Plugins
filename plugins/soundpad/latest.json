@@ -1,0 +1,5 @@
+{
+  "version": "1.1.0",
+  "sha256": "c817223511ec87f3ea2dea8c1319f93d0ee951f793c6bf55cfef4de45d83609b",
+  "notes": "New Update button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong."
+}

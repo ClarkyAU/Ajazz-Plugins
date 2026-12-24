@@ -14,7 +14,7 @@ async function startHost(env = {}) {
     s.on('message', d => { const m = JSON.parse(d.toString()); h.msgs.push(m); h.waiters.slice().forEach(w => w()); });
   });
   const info = JSON.stringify({ application: { version: '3.10.200' }, devices: [{ id: 'D1', size: { columns: 6, rows: 3 } }] });
-  h.proc = spawn(NODE, [path.join(__dirname, '..', '..', 'dist', 'patch', 'index.js'), '-port', String(port), '-pluginUUID', 'UUID123', '-registerEvent', 'registerPlugin', '-info', info],
+  h.proc = spawn(NODE, [path.join(__dirname, '..', '..', 'dist', 'com.hotspot.soundpad.sdPlugin', 'patch', 'index.js'), '-port', String(port), '-pluginUUID', 'UUID123', '-registerEvent', 'registerPlugin', '-info', info],
     { env: Object.assign({}, process.env, { SP_PATCH_EXE: NODE, SP_PATCH_EXE_ARGS: JSON.stringify([path.join(__dirname, 'fake-exe.js')]) }, env), stdio: 'ignore' });
   h.exited = new Promise(r => h.proc.on('exit', r));
   h.send = m => h.sock.send(JSON.stringify(m));

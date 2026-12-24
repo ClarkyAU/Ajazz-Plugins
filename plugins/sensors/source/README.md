@@ -83,7 +83,7 @@ Requires Node 20 and npm.
 npm install
 npm run build      # dist/com.clarkyau.sysvitals.sdPlugin (single bundled plugin/index.js)
 npm test           # build + end-to-end tests against the fake host, previews in test/out/
-npm run package    # dist/SystemVitals-<version>.zip and -source.zip
+npm run release    # build, then both zips in ../releases and ../latest.json (merging it publishes the update)
 ```
 
 Static check of the Windows collector (PowerShell 7, any OS):
@@ -108,6 +108,9 @@ no `#` or `%`, no `url()`/gradients/filters, rgb colours, 144×144, no
 whitespace at the edges of text runs, no text under 19 px, and text measured
 with a real font must stay inside its own key. Previews of the whole deck are
 written to `test/out/*.png`.
+
+`updater/update-test.js` tests the Update button and the installer (needs Windows).
+`updater/` is shared with other plugins: see `shared/updater/README.md` in the repo.
 
 ## Files on the PC
 

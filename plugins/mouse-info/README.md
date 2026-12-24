@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows your wireless mouse's **battery level**, **how it is connected** (wireless, cable or Bluetooth) and **which profile** is active, with its DPI or polling rate.
 
 - **Plugin ID:** `com.clarkyau.mouseinfo`
-- **Version:** 1.3.0 (21 Oct 2026)
+- **Version:** 1.4.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer and the Ajazz software. Nothing else to install: it runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows. The Profile key needs Glorious Core (it reads the profile Core saved).
 - **Made with:** a Glorious Model I 2 Wireless.
 
@@ -40,15 +40,18 @@ All settings are in the Ajazz settings panel and apply as you change them. Nothi
 
 - Tested on the author's PC: Model I 2 battery on the receiver, the cable showing Charging, connection changes, profile and DPI from Glorious Core.
 - Tested only against fakes (a fake Ajazz host and a fake mouse listener on Node 20.8.1, 42 checks, every key image checked): Bluetooth mice, the other Glorious models, the settings panel.
-- Not tested on hardware: `install.bat` / `uninstall.bat` (the author's copy was installed by copying files).
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.mouseinfo-1.3.0.zip` and unzip the whole thing.
+1. Download `releases/com.clarkyau.mouseinfo-1.4.0.zip` and unzip the whole thing.
 2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your key settings are kept.
 3. In the Ajazz software, drag **Mouse** keys (and a **Setup** key if you like) from the **Mouse Info** group onto your deck.
 
 To remove it, double-click `uninstall.bat` from the same zip.
+
+## Updates
+
+In the settings of any Mouse Info key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your key settings and the saved battery history are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 1.4.0 is the first version with this button, so installing it is the last time you need the zip.
 
 ## Folders
 

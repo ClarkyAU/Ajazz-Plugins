@@ -6,6 +6,8 @@ $ErrorActionPreference = 'Stop'
 $id = 'com.hotspot.soundpad.sdPlugin'
 $src = Join-Path $PSScriptRoot $id
 $marker = '"CodePathWin": "patch/index.js"'
+# Goes at the end of each of the plugin's settings panels: the Version row with the Update button.
+$panelLine = '<script src="../../patch/update-row.js"></script><script src="../../patch/panel.js"></script>'
 try {
     if (-not (Test-Path -LiteralPath (Join-Path $src 'patch/index.js'))) { throw "Cannot find the patch files next to this installer: $src" }
     if (-not $PluginsDir) { $PluginsDir = Join-Path $env:APPDATA 'HotSpot\StreamDock\plugins' }
@@ -40,7 +42,8 @@ try {
 
     Write-Host "Adding the patch to $dest"
     New-Item -ItemType Directory -Force -Path (Join-Path $dest 'patch') | Out-Null
-    Copy-Item -LiteralPath (Join-Path $src 'patch/index.js') -Destination (Join-Path $dest 'patch/index.js') -Force
+    Get-ChildItem -LiteralPath (Join-Path $src 'patch') -File | Copy-Item -Destination (Join-Path $dest 'patch') -Force
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination (Join-Path $dest 'patch') -Force   # for restore-original.bat
     foreach ($f in @('README-PATCH.txt', 'restore-original.bat')) {
         if (Test-Path -LiteralPath (Join-Path $src $f)) { Copy-Item -LiteralPath (Join-Path $src $f) -Destination (Join-Path $dest $f) -Force }
     }
@@ -56,6 +59,15 @@ try {
         $null = $new | ConvertFrom-Json
         [IO.File]::WriteAllText($manifest, $new, (New-Object Text.UTF8Encoding $false))
         Write-Host 'Manifest patched (the original is saved as manifest.original.json).'
+    }
+
+    $latin1 = [Text.Encoding]::GetEncoding(28591)   # keeps every byte of the page as it is
+    foreach ($page in Get-ChildItem -Path (Join-Path $dest 'PropertyInspector/*/index.html')) {
+        $html = [IO.File]::ReadAllText($page.FullName, $latin1)
+        $end = $html.LastIndexOf('</body>')
+        if ($end -lt 0 -or $html.Contains($panelLine)) { continue }
+        $nl = if ($html.Contains("`r`n")) { "`r`n" } else { "`n" }
+        [IO.File]::WriteAllText($page.FullName, $html.Insert($end, $panelLine + $nl), $latin1)
     }
 
     if ($NoRestart) { }

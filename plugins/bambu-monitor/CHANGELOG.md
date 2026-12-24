@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 2.2.0 - 2026-12-24
+
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.
+
 ## 2.1.6 - 2026-12-23
 
 - A failed or cancelled print no longer shows "Failed" after you clear the error on the printer.

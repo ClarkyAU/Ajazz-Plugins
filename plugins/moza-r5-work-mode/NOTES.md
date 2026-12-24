@@ -19,7 +19,7 @@ _Copy of the two Project notes `claude/moza-r5-standby-result.md` (part 1, what 
 - Plug = Tuya "Cockpit" (22-char id, protocol 3.3, local TCP 6668). Address and local key are read read-only from `com.clarkyau.smarthome.sdPlugin\devices.json`; never edit that plugin. Status read = DP_QUERY (cmd 10), AES-128-ECB with the local key; older 22-char ids answer "data unvalid" and need CONTROL_NEW (cmd 13) with dps {"1":null}.
 - Safety: first reading is only a starting point; needs 3 matching readings (~9 s) to act; unreachable plug does nothing; settings (follow on/off, plug name) in the key's panel, saved in settings.json in the plugin folder.
 - Possible issue to watch: a second local connection to the plug may knock the Smart Home plugin's key offline (not seen; the user confirmed both plugins kept working).
-- Source/build zips: `releases/com.clarkyau.mozabase-0.5.0.zip` and `-source.zip`.
+- Source/build zips: in `releases/`.
 
 # Part 2 — Earlier exploration (22 Oct 2026)
 
@@ -57,3 +57,7 @@ Goal: an Ajazz key that sets the R5 base to Standby (and back to Work).
 2. Talk to Pit House's private CoAP `SetMotorRunState`. Tried: accepted but not the Work/Standby switch.
 3. Click Pit House's button automatically (works, shown live; window flashes; fragile). Not built.
 4. "Stop force" key via the official SDK (not real standby). Not built.
+
+## Updates from GitHub (0.6.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.

@@ -1,0 +1,18 @@
+{
+  "id": "com.clarkyau.sysvitals",
+  "folder": "com.clarkyau.sysvitals.sdPlugin",
+  "name": "System Vitals",
+  "repoFolder": "sensors",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html"],
+  "keep": ["plugin.log", "plugin.log.1"],
+  "result": "update-result.json",
+  "release": {
+    "built": "dist",
+    "code": "plugin",
+    "panel": "pi",
+    "skip": ["runtime"],
+    "extra": { "README.txt": "scripts/README-install.txt" },
+    "testEnv": { "SYSVITALS_COLLECTOR": "[\"$NODE\",\"$SOURCE/test/fake-collector.js\",\"desktop\"]" }
+  }
+}

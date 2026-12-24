@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows the **real battery percentage** of your Corsair device, with a picture of the device. Corsair's own iCUE app only shows Low, Medium or High. It also shows when the headset is charging (animated) and when it is switched off.
 
 - **Plugin ID:** `com.clarkyau.icuebattery`
-- **Version:** 1.0.1 (24 Dec 2026)
+- **Version:** 1.1.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, and Corsair iCUE running. Nothing else to install: it runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 - **Made with:** an HS80 MAX Wireless headset. Other Corsair devices should show their battery percentage but are untested.
 
@@ -34,7 +34,7 @@ Other keys say "Add the Setup key" or "Finish the Setup key" until the Setup key
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.icuebattery-1.0.1.zip` and unzip the whole thing.
+1. Download `releases/com.clarkyau.icuebattery-1.1.0.zip` and unzip the whole thing.
 2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your key settings are kept.
 3. In iCUE: Settings > Software and Games > switch on **Enable SDK** (once).
 4. In iCUE, for the headset: switch on **Enable Battery Gauge in Notification Area**. This is how the plugin gets "Charging" and "switched off" instantly (English iCUE only). Without it the plugin still works, but charging follows the "Check every" time instead of being instant, and only works for the HS80 MAX.
@@ -42,7 +42,9 @@ Other keys say "Add the Setup key" or "Finish the Setup key" until the Setup key
 
 To remove it, double-click `uninstall.bat` (from the unzipped release). Your saved settings stay.
 
-The `install.bat` and `uninstall.bat` in this folder are copies of the ones inside the zip. They only work next to `install.ps1` and the plugin folder, so use the ones from the unzipped release.
+## Updates
+
+In the settings of any iCUE Battery key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your key settings and the last readings are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 1.1.0 is the first version with this button, so installing it is the last time you need the zip.
 
 ## How it gets the numbers
 
@@ -70,10 +72,10 @@ Still needs checking on the real headset:
 ## Files
 
 - `releases/` has the installable zip and the source zip.
-- `source/` is the full source: `src/` (the plugin), `runtime/` (the PowerShell helper, the tray reader and Corsair's SDK DLL), `pi/` (settings panel), `installer/`, `tools/` (build) and `test/` (fake host and tests). Start with `source/README.md`.
+- `source/` is the full source: `src/` (the plugin), `runtime/` (the PowerShell helper, the tray reader and Corsair's SDK DLL), `pi/` (settings panel), `updater/` (Update button, installer and release script), `tools/` (build) and `test/` (fake host and tests). Start with `source/README.md`.
 - `CHANGELOG.md` is the version history. `NOTES.md` is the decisions, lessons and findings.
 
-To build it: in `source/` run `npm install`, `node tools/build.js --zip`, then `NODE20=<path to node 20.8.1> node test/run-tests.js`.
+To build it: in `source/` run `npm install`, `npm run build`, then `NODE20=<path to node 20.8.1> npm test`. `npm run release` makes the zips.
 
 ## Credits and licences
 

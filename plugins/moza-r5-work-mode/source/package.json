@@ -1,6 +1,6 @@
 {
   "name": "com.clarkyau.mozabase",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Moza base control for the Ajazz Stream Dock",
   "main": "src/index.js",
   "directories": {
@@ -8,8 +8,8 @@
   },
   "scripts": {
     "build": "node tools/build.js",
-    "test": "node tools/test.js",
-    "package": "node tools/package.js"
+    "test": "node tools/test.js && node updater/update-test.js",
+    "release": "node tools/build.js && node updater/release.js"
   },
   "keywords": [],
   "author": "",

@@ -65,7 +65,7 @@ using iCUE's tray icon text (see "Best signal" below).
 - Not built: press-to-toggle mic, time-left estimate, a Setup-key hint when the tray gauge setting is off (worth adding).
 
 ## Dev notes
-- `node tools/build.js --zip` (rebuild before tests: they run build/), `node test/run-tests.js` (36 scenarios, ~3 min, run in background), `tools/check-cs.ps1` (C# 5 check; for Tray.cs run with `-Path runtime/Tray.cs` and ignore the missing-UIAutomation-type errors on Linux).
+- `npm run build` (rebuild before tests: they run build/), `node test/run-tests.js` (36 scenarios, ~3 min, run in background), `tools/check-cs.ps1` (C# 5 check; for Tray.cs run with `-Path runtime/Tray.cs` and ignore the missing-UIAutomation-type errors on Linux).
 - **Run the tests on Node 20** (the default `node` was 22 once and two timing tests failed there).
 - Lesson: when editing several files in one python snippet, don't reuse a variable across files.
 - Lesson: when something "can't be done", look at what iCUE/other tools do (their logs, tray icon, GitHub projects) and read the vendor's full docs before saying so. The user pushed back, and was right. The user's own hint ("iCUE updates its tray icon") was the answer.
@@ -73,3 +73,7 @@ using iCUE's tray icon text (see "Best signal" below).
 - Lesson: a "fallback guess" can become the main bug (headset off looked like charging). Make fallbacks apply only when the better source truly doesn't exist.
 - Lesson: anything new that goes into the helper's JSON lines must be cleaned (line breaks etc.); one invalid line silently breaks the whole plugin.
 - Lesson: don't ask the user jargon questions about integration choices; they want the plain answer and a working result.
+
+## Updates from GitHub (1.1.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.

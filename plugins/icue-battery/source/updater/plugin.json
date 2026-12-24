@@ -1,0 +1,18 @@
+{
+  "id": "com.clarkyau.icuebattery",
+  "folder": "com.clarkyau.icuebattery.sdPlugin",
+  "name": "iCUE Battery",
+  "repoFolder": "icue-battery",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html", "runtime/helper.ps1"],
+  "keep": ["data", "plugin.log", "plugin.log.old"],
+  "result": "update-result.json",
+  "next": "In the software, add the iCUE Battery \"Setup\" key first, then the \"Device\" keys.",
+  "release": {
+    "built": "build",
+    "code": "plugin",
+    "panel": "pi",
+    "extra": { "INSTALL.txt": "installer/INSTALL.txt" },
+    "testEnv": { "ICUEBATTERY_HELPER_CMD": "{\"cmd\":\"$NODE\",\"args\":[\"-e\",\"setInterval(()=>{},1000)\"]}" }
+  }
+}

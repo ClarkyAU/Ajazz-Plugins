@@ -1,0 +1,16 @@
+{
+  "id": "com.clarkyau.mouseinfo",
+  "folder": "com.clarkyau.mouseinfo.sdPlugin",
+  "name": "Mouse Info",
+  "repoFolder": "mouse-info",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html", "runtime/listener.ps1"],
+  "keep": ["data", "plugin.log", "plugin.log.old"],
+  "result": "update-result.json",
+  "release": {
+    "built": "build",
+    "code": "plugin",
+    "panel": "pi",
+    "testEnv": { "MOUSEINFO_FAKE_LISTENER": "$SOURCE/test/fake-listener.js" }
+  }
+}

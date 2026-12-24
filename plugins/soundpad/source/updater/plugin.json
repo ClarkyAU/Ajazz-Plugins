@@ -1,0 +1,18 @@
+{
+  "id": "com.hotspot.soundpad-patch",
+  "folder": "com.hotspot.soundpad.sdPlugin",
+  "name": "Soundpad patch",
+  "repoFolder": "soundpad",
+  "versionFile": "patch/version.json",
+  "needs": ["patch/index.js", "patch/update.ps1", "patch/panel.js", "patch/update-row.js"],
+  "keep": ["patch/patch.log"],
+  "result": "patch/update-result.json",
+  "release": {
+    "built": "dist",
+    "code": "patch",
+    "panel": "patch",
+    "installer": "installer",
+    "testSeed": "test/fixtures/store-plugin",
+    "testEnv": { "SP_PATCH_EXE": "$NODE", "SP_PATCH_EXE_ARGS": "[\"$SOURCE/test/tools/fake-exe.js\"]" }
+  }
+}

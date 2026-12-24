@@ -21,7 +21,6 @@
   .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
   .lbl { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
   input[type=text] { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
-  .ver { color: var(--muted); font-size: 11px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -37,13 +36,16 @@
   <label class="lbl" for="plugName">Plug name (as in the Smart Home plugin)</label>
   <input type="text" id="plugName" />
   <div class="status"><span class="dot" id="pdot"></span><span class="txt" id="plugText">Checking…</span></div>
-  <div class="ver" id="ver"></div>
+  <div id="updateRow"></div>
 </div>
+<script src="update-row.js"></script>
 <script>
 (function () {
   var ws, uuid, action, timer;
   function $(id) { return document.getElementById(id); }
   function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+  function toPlugin(payload) { send({ event: 'sendToPlugin', action: action, context: uuid, payload: payload }); }
+  var updateRow = UpdateRow($('updateRow'), 'Moza Base', toPlugin);
   function render(p) {
     var modeTxt = p.busy ? 'Working…' : p.error ? 'Problem' : p.mode === 'work' ? 'Work Mode' : p.mode === 'standby' ? 'Standby Mode' : 'Unknown until you press the key';
     $('modeText').textContent = modeTxt;
@@ -58,9 +60,9 @@
     else if (pl.state === 'unreachable') { t = "Can't reach " + (pl.name || 'the plug'); c = 'var(--bad)'; }
     else if (pl.state === 'error') { t = pl.error || 'Plug not found'; c = 'var(--bad)'; }
     $('plugText').textContent = t; $('pdot').style.background = c;
-    $('ver').textContent = p.version ? 'Moza Base ' + p.version : '';
+    updateRow.show(p.update);
   }
-  function save() { send({ event: 'sendToPlugin', action: action, context: uuid, payload: { cmd: 'settings', follow: $('follow').checked, plugName: $('plugName').value } }); }
+  function save() { toPlugin({ cmd: 'settings', follow: $('follow').checked, plugName: $('plugName').value }); }
   $('follow').addEventListener('change', save);
   $('plugName').addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(save, 600); });
   window.connectElgatoStreamDeckSocket = function (port, pluginUuid, registerEvent, info, actionInfo) {
@@ -69,7 +71,7 @@
     ws = new WebSocket('ws://127.0.0.1:' + port);
     ws.onopen = function () {
       send({ event: registerEvent, uuid: uuid });
-      send({ event: 'sendToPlugin', action: action, context: uuid, payload: { cmd: 'getState' } });
+      toPlugin({ cmd: 'getState' });
     };
     ws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }

@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 0.6.0 - 2026-12-24
+
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.
+- The installer is now `install.ps1`, started by `install.bat`, and finds the Ajazz software wherever it is installed.
+
 ## 0.5.0 - 2026-10-23 (released)
 
 - **Follows the cockpit plug.** Plug on: Pit House closed if open, base set to Work, Pit House started. Plug off: Pit House closed, base set to Standby, Pit House left closed.

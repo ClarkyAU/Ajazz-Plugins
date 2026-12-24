@@ -25,3 +25,8 @@ Plugin ID `com.clarkyau.smarthome`, version 2.0.0. Controls Tuya / Smart Life de
 - The free Tuya IoT Core trial expires after a while. The Setup key then says "Trial ended"; extend it at iot.tuya.com > Cloud > My Services > IoT Core.
 - Re-pairing a device changes its local key; press the Setup key to refresh the list.
 - The first-ever start after the move can take two restarts before the old folder disappears.
+
+## Updates from GitHub (2.1.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.
+- It keeps its own `installer/`, because that also moves keys over from `dev.smarthome.tuya`.

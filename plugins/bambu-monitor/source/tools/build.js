@@ -1,7 +1,6 @@
-// Bundles the plugin into dist/<plugin folder>, then makes the install zip and the source zip in out/. Works on Windows, Mac and Linux.
+// Bundles the plugin into dist/<plugin folder>. updater/release.js makes the zips.
 const fs = require("fs");
 const path = require("path");
-const { execFileSync } = require("child_process");
 const esbuild = require("esbuild");
 
 const root = path.join(__dirname, "..");
@@ -33,21 +32,5 @@ esbuild.buildSync({
   legalComments: "none",
   logLevel: "warning",
 });
-fs.cpSync(path.join(root, "installer"), dist, { recursive: true });
-
-// Zip to a temporary name first, so a failure never costs you the previous zip
-function zip(file, cwd, entries) {
-  const target = path.join(root, "out", file);
-  const tmp = path.join(root, "out", "building.zip");
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.rmSync(tmp, { force: true });
-  if (process.platform === "win32") {
-    execFileSync(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe"), ["-a", "-cf", tmp, "-C", cwd, ...entries]);
-  } else {
-    execFileSync("zip", ["-qr", tmp, ...entries], { cwd });
-  }
-  fs.renameSync(tmp, target);
-  console.log("Made out/" + file);
-}
-zip(`com.clarkyau.bambumonitor-${version}.zip`, dist, fs.readdirSync(dist));
-zip(`com.clarkyau.bambumonitor-${version}-source.zip`, root, fs.readdirSync(root).filter((f) => !["node_modules", "dist", "out"].includes(f)));
+require("../updater/release").addUpdater(out);
+console.log(`Built ${name} ${version}`);

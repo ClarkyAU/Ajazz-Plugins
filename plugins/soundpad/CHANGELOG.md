@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - 24 Dec 2026
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer adds the Version row to the end of the store plugin's settings panels. Uninstalling takes it out again and leaves the panels exactly as they were.
+- `restore-original.bat` now removes the whole patch, not only the manifest change.
+
 ## 1.0.0 - 13 Nov 2026 (release package)
 - Added `install.bat` / `uninstall.bat` (with install.ps1 / uninstall.ps1). The installer patches the installed store plugin, keeps its original manifest, and refuses a store version it doesn't know. The uninstaller puts the original back.
 - Added installer tests (run under PowerShell 7). The helper itself is unchanged.

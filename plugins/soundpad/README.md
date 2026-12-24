@@ -7,7 +7,7 @@ A fix for the **Soundpad Integration** plugin from the Ajazz store, for the Ajaz
 **What the patch does:** just before each Play Sound key press, a small helper asks Soundpad where that key's sound is now (by name), fixes the saved number if it moved, then lets the press go through. If the sound has been deleted or renamed in Soundpad, the key shows a warning instead of playing a different sound.
 
 - **Patches:** `com.hotspot.soundpad` (Soundpad Integration 1.0.260929, author hotspot). This is not a separate plugin, so it has no `com.clarkyau` ID of its own.
-- **Version:** 1.0.0 (helper from 20 Oct 2026; installer added 13 Nov 2026)
+- **Version:** 1.1.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, Soundpad, and the Soundpad Integration plugin from the Ajazz store. Nothing else to install: it runs on the Node 20 inside the Ajazz software.
 
 ## Keys and settings
@@ -21,7 +21,7 @@ No new keys and no new settings. Your existing Soundpad keys and their settings 
 ## Install (plain steps)
 
 1. Install **Soundpad Integration** from the Ajazz store first, if you haven't already.
-2. Download `releases/com.hotspot.soundpad-patch-1.0.0.zip` and unzip the whole thing.
+2. Download `releases/com.hotspot.soundpad-patch-1.1.0.zip` and unzip the whole thing.
 3. Double-click `install.bat` inside it. It closes the Ajazz software, adds the patch and starts the software again (about 10 seconds). Your keys are kept.
 4. Press a Soundpad key: it plays the right sound.
 
@@ -29,13 +29,15 @@ No new keys and no new settings. Your existing Soundpad keys and their settings 
 
 **To remove it:** double-click `uninstall.bat` from the unzipped release. It puts the store plugin back exactly as it was.
 
-The `install.bat` and `uninstall.bat` in this folder are copies of the ones inside the zip. They only work next to `install.ps1` and the patch files, so use the ones from the unzipped release.
+## Updates
+
+In the settings of any Soundpad key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your keys are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 1.1.0 is the first version with this button, so installing it is the last time you need the zip.
 
 ## What is tested, and what needs the real hardware
 
-Tested here (on Node 20.8.1 and PowerShell 7):
+Tested here (on Node 20.8.1):
 - 14 helper tests against a fake Ajazz host and a fake copy of the store program (built from what its log shows), using a real sound list and real key settings from the log: moved sounds, unchanged sounds, deleted sounds, same-named copies, a stale category, Push-to-Play order, the settings panel Refresh, falling back to the saved number if the list doesn't arrive, and shutting down.
-- 5 installer tests running the real install.ps1 / uninstall.ps1: the patched manifest is byte-for-byte the one confirmed on the PC, installing twice is safe, uninstall restores the original exactly, and it refuses an unknown plugin version or a missing store plugin.
+- 5 installer tests (Windows PowerShell or PowerShell 7) running the real install.ps1 / uninstall.ps1: the patched manifest is byte-for-byte the one confirmed on the PC, installing twice is safe, uninstall restores the original exactly, and it refuses an unknown plugin version or a missing store plugin.
 
 Confirmed on the real PC (20 Oct 2026): the patched plugin plays the right sounds.
 
