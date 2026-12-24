@@ -10,9 +10,12 @@ var schema = require("./schema");
 var { realPosition, buildGroups } = require("./layout");
 var { SPEEDS, alertState, sampleHistory, HISTORY_STEP_MS } = require("./printer-state");
 var { createLogger } = require("./log");
+var { Updater } = require("../updater/update");
 var PREFIX = "com.clarkyau.bambumonitor.";
 var PLUGIN_DIR = path.resolve(__dirname, "..");
 var log = createLogger(PLUGIN_DIR);
+var updater = new Updater({ config: require("../updater/plugin.json"), current: require("../package.json").version, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log.info("Update: " + m) });
+updater.on("change", () => sendPiState());
 process.on("uncaughtException", (e) => log.error("Uncaught", e));
 process.on("unhandledRejection", (e) => log.error("Unhandled rejection", e));
 var dock = new StreamDock(process.argv, log);
@@ -421,11 +424,13 @@ function sendPiState() {
     setup: setupStatus(),
     devices: session.devices.map((d) => ({ id: d.id, name: d.name, model: d.model, online: d.online })),
     printer: serialFor(k),
-    pages: k.kind === "setup" ? [] : listPages(k.device)
+    pages: k.kind === "setup" ? [] : listPages(k.device),
+    update: updater.view()
   });
 }
 async function onPiMessage(context, action, p) {
   pi = { context, action };
+  if (updater.onPanel(p.type)) return;
   const k = keys.get(context);
   try {
     switch (p.type) {
@@ -759,4 +764,5 @@ setInterval(() => {
   if (pi) sendPiState();
 }, 3e3).unref?.();
 log.info(`Starting. Plugin folder: ${PLUGIN_DIR}. Node ${process.version}`);
+updater.start();
 dock.connect();

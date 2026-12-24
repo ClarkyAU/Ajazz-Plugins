@@ -1,4 +1,7 @@
 node_modules/
+plugins/*/source/build/
+plugins/*/source/dist/
+plugins/moza-r5-work-mode/source/preview/
 out/
 test/out/
 *.log

@@ -9,18 +9,22 @@
 // for Soundpad's current list (the same "refresh" the settings panel uses), finds the key's
 // sound by NAME, and corrects the saved position number if it moved. Then the press goes on.
 // If anything goes wrong the press goes through exactly as before.
+//
+// The Version row that panel.js adds to the settings panels talks to this helper; those messages
+// are not passed on to the exe.
 
 'use strict';
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
+const { Updater } = require('../updater/update');
 
 const PLAY_ACTION = 'com.hotspot.soundpadplay';
 const LIST_TIMEOUT_MS = Number(process.env.SP_PATCH_LIST_TIMEOUT_MS || 1500);
 const PLUGIN_DIR = path.resolve(__dirname, '..');
 const LOG_FILE = path.join(__dirname, 'patch.log');
-const VERSION = '1.0.0';
+const VERSION = require('../package.json').version;
 
 // ---------- log ----------
 function log(...parts) {
@@ -99,6 +103,20 @@ function start() {
     setTimeout(() => process.exit(0), 300);
   }
 
+  // ---- the Update button in the settings panels ----
+  let panel = null; // the panel that is open: { action, context }
+  const updater = new Updater({ config: require('../updater/plugin.json'), current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: m => log('update:', m) });
+  const showUpdate = () => { if (panel) sendUp(Object.assign({ event: 'sendToPropertyInspector', payload: { type: 'patchState', update: updater.view() } }, panel)); };
+  updater.on('change', showUpdate);
+  updater.start();
+  function fromOurPanel(msg) {
+    const type = msg.payload && msg.payload.type;
+    if (!['hello', 'checkUpdate', 'installUpdate'].includes(type)) return false;
+    panel = { action: msg.action, context: msg.context };
+    if (!updater.onPanel(type)) showUpdate();
+    return true;
+  }
+
   function askForList(msg) {
     return new Promise(resolve => {
       if (pendingList) { clearTimeout(pendingList.timer); pendingList.resolve(null); }
@@ -140,6 +158,7 @@ function start() {
   function fromAjazz(text) {
     let msg = null;
     try { msg = JSON.parse(text); } catch (_) {}
+    if (msg && msg.event === 'sendToPlugin' && fromOurPanel(msg)) return;
     if (!msg || msg.event !== 'keyDown' || msg.action !== PLAY_ACTION) {
       chain = chain.then(() => sendExe(text));
       return;

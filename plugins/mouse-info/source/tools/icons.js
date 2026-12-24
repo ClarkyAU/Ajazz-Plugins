@@ -18,5 +18,14 @@ fs.writeFileSync(path.join(out, 'actions', 'mouse.png'), png(icon(mouse + plug),
 const gear = `<circle cx="104" cy="104" r="16" fill="none" stroke="${green}" stroke-width="8"/>` + [0, 60, 120, 180, 240, 300].map(a => { const r = a * Math.PI / 180; return `<line x1="${(104 + 18 * Math.cos(r)).toFixed(1)}" y1="${(104 + 18 * Math.sin(r)).toFixed(1)}" x2="${(104 + 28 * Math.cos(r)).toFixed(1)}" y2="${(104 + 28 * Math.sin(r)).toFixed(1)}" stroke="${green}" stroke-width="8" stroke-linecap="round"/>`; }).join('');
 fs.writeFileSync(path.join(out, 'actions', 'setup.png'), png(icon(`<rect x="28" y="10" width="52" height="90" rx="26" fill="none" stroke="${blue}" stroke-width="9"/><line x1="54" y1="26" x2="54" y2="46" stroke="${blue}" stroke-width="9" stroke-linecap="round"/>` + gear), 72));
 const now = Date.now();
-fs.writeFileSync(path.join(out, 'keys', 'mouse.png'), png(R.batteryKey(null, {}, now), 144));
-fs.writeFileSync(path.join(out, 'keys', 'setup.png'), png(R.setupKey(null, 'searching', now), 144));
+// The key pictures have text, so drawing them needs the Inter font. Builds use the ones in key-images/,
+// which look the same on every computer; `node tools/icons.js <folder> --draw-keys` draws those again.
+const keys = { mouse: () => R.batteryKey(null, {}, now), setup: () => R.setupKey(null, 'searching', now) };
+for (const [id, draw] of Object.entries(keys)) {
+  const stored = path.join(__dirname, 'key-images', id + '.png');
+  if (process.argv.includes('--draw-keys')) {
+    if (!INTER.length) throw new Error('The Inter font is not installed');
+    fs.writeFileSync(stored, png(draw(), 144));
+  }
+  fs.copyFileSync(stored, path.join(out, 'keys', id + '.png'));
+}

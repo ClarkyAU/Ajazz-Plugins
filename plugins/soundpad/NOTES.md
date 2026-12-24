@@ -25,3 +25,9 @@ Copy of the Project note `claude/soundpad-plugin.md` (13 Nov 2026), with details
 - The new install.bat / uninstall.bat have not been run on the real PC yet.
 
 On GitHub: plugins/soundpad/, v1.0.0, 13 Nov 2026
+
+## Updates from GitHub (1.1.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.
+- The panels are the store plugin's own files. The installer adds one line with two scripts before `</body>`; `src/panel.js` shows the row and passes everything else on. The helper answers the messages `hello`, `checkUpdate` and `installUpdate` itself; the store program only ever gets its own.
+- `manifest.json` has the store plugin's version, so the patch's version is in `patch/version.json`.

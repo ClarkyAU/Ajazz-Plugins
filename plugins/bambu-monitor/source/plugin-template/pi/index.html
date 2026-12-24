@@ -92,6 +92,9 @@
   <div id="fields"></div>
 </div>
 
+<div id="updateRow"></div>
+<script src="update-row.js"></script>
+
 <script>
 // Settings schema shared by the plugin (defaults, Automatic order) and the settings panel (form fields).
 // Every setting is saved per key; only the Setup key writes global settings (the Bambu sign-in).
@@ -435,6 +438,8 @@
   $('refreshBtn').onclick = function () { this.disabled = true; toPlugin({ type: 'refreshDevices' }); };
   $('logoutBtn').onclick = function () { toPlugin({ type: 'logout' }); };
 
+  var updateRow = UpdateRow($('updateRow'), 'Bambu Monitor', toPlugin);
+
   window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, info, actionInfo) {
     uuid = inUUID;
     var ai = {};
@@ -451,6 +456,7 @@
         state = m.payload;
         if (first && state.settings) settings = state.settings;
         render();
+        updateRow.show(state.update);
       }
     };
   };

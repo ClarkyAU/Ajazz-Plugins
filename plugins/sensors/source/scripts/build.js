@@ -104,16 +104,16 @@ async function main() {
 
   for (const [id, name, , iconName, color] of ACTIONS) {
     fs.writeFileSync(path.join(OUT, "static", "actions", `${id}.png`), png(iconSvg(iconName, color, 72), 72));
-    fs.writeFileSync(path.join(OUT, "static", "keys", `${id}.png`), png(iconSvg(iconName, color, 144, { bg: "square", label: name }), 144));
+    // The key pictures have text, so drawing them needs the Inter font. Builds use the ones in
+    // generated/, which look the same on every computer; --draw-keys draws those again.
+    const stored = path.join(ROOT, "generated", "static", "keys", `${id}.png`);
+    if (process.argv.includes("--draw-keys")) fs.writeFileSync(stored, png(iconSvg(iconName, color, 144, { bg: "square", label: name }), 144));
+    fs.copyFileSync(stored, path.join(OUT, "static", "keys", `${id}.png`));
   }
   fs.writeFileSync(path.join(OUT, "static", "plugin.png"), png(pluginIconSvg(), 144));
   fs.writeFileSync(path.join(OUT, "static", "category.png"), png(pluginIconSvg(), 56));
 
-  // Windows files get CRLF line endings; install.ps1 gets a BOM so PowerShell 5.1 reads it as UTF-8.
-  const crlf = (t) => t.replace(/\r?\n/g, "\r\n");
-  for (const f of ["install.bat", "uninstall.bat"]) fs.writeFileSync(path.join(ROOT, "dist", f), crlf(fs.readFileSync(path.join(ROOT, "scripts", f), "utf8")));
-  fs.writeFileSync(path.join(ROOT, "dist", "install.ps1"), "\uFEFF" + crlf(fs.readFileSync(path.join(ROOT, "scripts", "install.ps1"), "utf8")));
-  fs.writeFileSync(path.join(ROOT, "dist", "README.txt"), crlf(fs.readFileSync(path.join(ROOT, "scripts", "README-install.txt"), "utf8")));
+  require("../updater/release").addUpdater(OUT);
 
   const size = fs.statSync(path.join(OUT, "plugin", "index.js")).size;
   console.log(`Built ${path.relative(ROOT, OUT)} (plugin/index.js ${Math.round(size / 1024)} KB, v${pkg.version})`);

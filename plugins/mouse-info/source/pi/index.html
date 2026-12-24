@@ -67,7 +67,10 @@
     </select></div></div>
     <div class="hint" id="profileHint"></div>
   </div>
+
+  <div id="updateRow"></div>
 </div>
+<script src="update-row.js"></script>
 <script>
 (function () {
   var ws = null, uuid = '', action = '', settings = {}, globals = { source: 'auto', mouseId: 'auto' }, st = null;
@@ -132,6 +135,7 @@
       $('profileHint').innerHTML = ph;
     }
   }
+  var updateRow = UpdateRow($('updateRow'), 'Mouse Info', toPlugin);
   function bind() {
     $('source').onchange = function () { globals.source = this.value; globals.mouseId = 'auto'; saveGlobals(); render(); };
     $('mouseId').onchange = function () { globals.mouseId = this.value; saveGlobals(); render(); };
@@ -157,7 +161,7 @@
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { readGlobals(p.settings); render(); }
-      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; if (p.global) readGlobals(p.global); render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; if (p.global) readGlobals(p.global); render(); updateRow.show(p.update); }
     };
   }
   window.connectElgatoStreamDeckSocket = connect;

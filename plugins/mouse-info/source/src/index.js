@@ -8,8 +8,9 @@ const { MiceState } = require('./mice');
 const { readCore, profileFor } = require('./core');
 const { realPosition, computeLayout } = require('./layout');
 const R = require('./render');
+const { Updater } = require('../updater/update');
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const ROOT = path.join(__dirname, '..');
 const LOG = path.join(ROOT, 'plugin.log');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -127,7 +128,7 @@ function panelState() {
   const t = now();
   return {
     type: 'state',
-    version: VERSION,
+    version: VERSION, update: updater.view(),
     global: globals,
     helper: helperStatus,
     selected: m ? m.id : null,
@@ -140,6 +141,8 @@ function panelState() {
   };
 }
 const openPanels = new Map(); // context -> action
+const updater = new Updater({ config: require('../updater/plugin.json'), current: VERSION, pluginDir: ROOT, scriptDir: __dirname, log: m => log('INFO', 'Update: ' + m) });
+updater.on('change', updatePanels);
 function updatePanels() {
   if (!openPanels.size) return;
   const st = panelState();
@@ -264,6 +267,7 @@ function onMessage(raw) {
       break;
     case 'sendToPlugin': {
       const k = keys.get(m.context);
+      if (updater.onPanel(p.type)) break;
       if (p.type === 'hello') { openPanels.set(m.context, m.action); updatePanels(); }
       else if (p.type === 'settings' && k) { k.settings = p.settings || {}; relayout(); paintAll(); }
       else if (p.type === 'global') { readGlobals(p.settings); log('INFO', 'Setup: ' + JSON.stringify(globals)); paintAll(); updatePanels(); }
@@ -296,6 +300,7 @@ function main() {
   ws.on('error', e => log('ERROR', 'WebSocket: ' + e.message));
   refreshCore();
   startHelper();
+  updater.start();
   setInterval(() => { if (refreshCore()) { paintAll(); updatePanels(); } }, 3000); // Glorious Core profile changes
 }
 

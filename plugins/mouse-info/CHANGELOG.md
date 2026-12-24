@@ -1,6 +1,11 @@
 # Changelog
 
-Newest first. All versions were built, tested and installed on 21 Oct 2026.
+Newest first. Versions up to 1.3.0 were built, tested and installed on 21 Oct 2026.
+
+## 1.4.0 - 2026-12-24
+
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.
 
 ## 1.3.0 - 2026-10-21
 

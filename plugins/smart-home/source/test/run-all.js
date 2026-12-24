@@ -9,6 +9,7 @@ const steps = [
   ['cloud (signing vs tuya-connector)', ['test/cloud.test.js']],
   ['end-to-end (fake Ajazz host, every image checked)', ['test/e2e.test.js']],
   ['moving over from the old plugin', ['test/migration.test.js']],
+  ['Update button', ['updater/update-test.js']],
 ];
 console.log(`Node ${process.version}${process.version === 'v20.8.1' ? '' : '  (warning: the Ajazz software uses v20.8.1; run "npm test")'}`);
 let failed = 0;

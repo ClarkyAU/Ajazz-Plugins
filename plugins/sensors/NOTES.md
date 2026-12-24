@@ -33,3 +33,7 @@ Moved here from plugin-lessons.md on 2026-10-24. Add decisions as we make them. 
 - ACPI temperatures are fake on desktop boards: trust a value only if it changes.
 - Poll only the sensors that a key actually needs.
 - PDH rates need 2 samples before they mean anything; rebuild wildcard counters when adapters change; backfill history on start.
+
+## Updates from GitHub (1.3.0)
+- Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
+- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.

@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 1.3.0 (24 Dec 2026)
+- New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
+- The installer puts the new version in place whole: if a file is in use, the old version stays as it was. Saved files with very long paths are kept too.
+
 ## 1.2.0 (19 Oct 2026)
 - LibreHardwareMonitor can now be read two ways, chosen on the Setup key: its web server (this PC only, recommended) or its log file (no web server).
 - Log-file mode sets LibreHardwareMonitor to log every 2 seconds, one file a day, and adds a daily task that deletes logs older than 2 days.

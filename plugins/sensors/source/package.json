@@ -1,13 +1,13 @@
 {
   "name": "com.clarkyau.sysvitals",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "description": "System Vitals plugin for the Ajazz AKP153E (Stream Dock software)",
   "author": "clarkyau",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node scripts/build.js && node test/run-tests.js",
-    "package": "node scripts/package.js"
+    "test": "node scripts/build.js && node test/run-tests.js && node updater/update-test.js",
+    "release": "node scripts/build.js && node updater/release.js"
   },
   "dependencies": {
     "ws": "8.18.0"

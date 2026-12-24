@@ -12,6 +12,7 @@ const { Store } = require("./store");
 const { Lhm } = require("./lhm");
 const R = require("./render");
 const S = require("./svg");
+const { Updater } = require("../updater/update");
 
 const UUID_PREFIX = "com.clarkyau.sysvitals.";
 const PLUGIN_DIR = path.resolve(__dirname, "..");
@@ -69,6 +70,9 @@ const collector = new Collector(log, PLUGIN_DIR);
 const nvsmi = new NvidiaSmi(log);
 store.nvidia = nvsmi;
 const lhm = new Lhm(log, PLUGIN_DIR);
+const updater = new Updater({ config: require("../updater/plugin.json"), current: require("../package.json").version, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log.info("Update: " + m) });
+updater.on("change", () => sendPiState());
+updater.start();
 
 // Setup key settings, shared by all keys (saved as global settings)
 const DEFAULT_GLOBAL = { source: "auto", lhmPort: 8085, lhmMode: "web" };
@@ -228,6 +232,7 @@ function handle(msg) {
 
 function onPiMessage(context, action, p) {
   if (!p || typeof p !== "object") return;
+  if (updater.onPanel(p.type)) return;
   if (p.type === "settings" && keys.has(context)) {
     keys.get(context).settings = p.settings || {};
     scheduleRender(true);
@@ -285,6 +290,7 @@ function sendPiState() {
       hasBattery: !!store.cur.bat,
       setup: setupState(),
       global: globalSettings,
+      update: updater.view(),
     },
   });
 }

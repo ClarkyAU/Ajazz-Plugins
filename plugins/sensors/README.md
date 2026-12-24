@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the 3-key side screen). It shows live readings from the PC the software runs on: CPU, memory, graphics card (NVIDIA, AMD and Intel, temperatures included), disks, network, battery, and any sensor from LibreHardwareMonitor or HWiNFO.
 
 - **Plugin ID:** `com.clarkyau.sysvitals`
-- **Version:** 1.2.0 (19 Oct 2026)
+- **Version:** 1.3.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer and the Ajazz software. Nothing else to install for CPU load, memory, graphics card, disks and network. It runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 - **CPU temperature and power, fans, voltages:** Windows doesn't give these to apps. They need LibreHardwareMonitor or HWiNFO running; the Setup key can install LibreHardwareMonitor for you.
 - **Made for others too:** nothing is tied to one PC. It finds the graphics cards, drives and network adapters itself and works on any Windows language.
@@ -40,14 +40,16 @@ CPU temperature, CPU power and Sensor keys say "Add the Setup key" or "Finish th
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.sysvitals-1.2.0.zip` and unzip the whole thing.
+1. Download `releases/com.clarkyau.sysvitals-1.3.0.zip` and unzip the whole thing.
 2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your key settings are kept.
 3. In the Ajazz software, drag keys from the **System Vitals** group onto your deck.
 4. For CPU temperature: add the **Setup** key, open its settings, choose how to read LibreHardwareMonitor, and click **Install LibreHardwareMonitor** (or start HWiNFO with Shared Memory Support).
 
 To remove it, double-click `uninstall.bat` from the unzipped release.
 
-The `install.bat` and `uninstall.bat` in this folder are copies of the ones inside the zip. They only work next to `install.ps1` and the plugin folder, so use the ones from the unzipped release.
+## Updates
+
+In the settings of any System Vitals key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your key settings are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 1.3.0 is the first version with this button, so installing it is the last time you need the zip.
 
 ## How it gets the numbers
 
@@ -76,7 +78,7 @@ Not yet confirmed on the real PC:
 ## Folder contents
 
 - `releases/` the installable build zip and the source zip
-- `source/` the full source: `src/` (plugin and Windows collector), `template/pi/` (settings panel), `scripts/` (build, package, installer), `test/` (fake host, fakes, checks, previews). `source/generated/` holds the manifest, settings panel and icons as built by `npm run build`, for reference.
+- `source/` the full source: `src/` (plugin and Windows collector), `template/pi/` (settings panel), `updater/` (Update button, installer and release script), `scripts/` (build), `test/` (fake host, fakes, checks, previews). `source/generated/` holds the manifest, settings panel and icons as built by `npm run build`, for reference.
 - `CHANGELOG.md` version history, `NOTES.md` decisions and findings
 
-Build and test: `npm install`, `npm run build`, `npm test`, `npm run package` (Node 20).
+Build and test: `npm install`, `npm run build`, `npm test`, `npm run release` (Node 20).

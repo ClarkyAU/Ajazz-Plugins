@@ -1,4 +1,5 @@
-# Removes the "right sound" patch: puts the Soundpad plugin's own manifest back and deletes the helper.
+# Removes the "right sound" patch: puts the Soundpad plugin's own manifest and settings panels back and
+# deletes the helper.
 # The Soundpad plugin itself and your keys stay. Closes and restarts the Stream Dock software.
 param([string]$PluginsDir = '', [switch]$NoRestart)
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,12 @@ try {
         $new = [regex]::Replace($text, '\s*"CodePathWin": "patch/index\.js",\s*"Nodejs":\s*\{\s*"Version":\s*"20"\s*\},', '')
         [IO.File]::WriteAllText($manifest, $new, (New-Object Text.UTF8Encoding $false))
         Write-Host 'Patch lines removed from the manifest.'
+    }
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    foreach ($page in Get-ChildItem -Path (Join-Path $dest 'PropertyInspector/*/index.html')) {
+        $html = [IO.File]::ReadAllText($page.FullName, $latin1)
+        $clean = [regex]::Replace($html, '<script src="\.\./\.\./patch/update-row\.js"></script><script src="\.\./\.\./patch/panel\.js"></script>\r?\n', '')
+        if ($clean -ne $html) { [IO.File]::WriteAllText($page.FullName, $clean, $latin1) }
     }
     foreach ($f in @('patch', 'README-PATCH.txt', 'restore-original.bat')) {
         $p = Join-Path $dest $f

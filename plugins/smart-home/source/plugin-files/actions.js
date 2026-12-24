@@ -3,7 +3,7 @@
 module.exports = {
   id: 'com.clarkyau.smarthome',
   name: 'Smart Home',
-  version: '2.0.0',
+  version: require('../package.json').version,
   description: 'Control Smart Life / Tuya Wi-Fi plugs, switches and lights (Arlec Grid Connect, Brilliant, Mirabella and more) straight over your home network.',
   actions: [
     { key: 'setup', name: 'Setup', tooltip: 'Your Tuya account. Shows the connection status. Press to open Tuya (not set up yet) or to reconnect.' },

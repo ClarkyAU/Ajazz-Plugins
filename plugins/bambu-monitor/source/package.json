@@ -1,13 +1,14 @@
 {
   "name": "bambu-monitor-streamdock",
-  "version": "2.1.6",
+  "version": "2.2.0",
   "description": "Bambu Lab printer monitor plugin for Ajazz/Mirabox Stream Dock",
   "private": true,
   "author": "ClarkyAU",
   "license": "ISC",
   "scripts": {
     "build": "node tools/build.js",
-    "test": "node tools/test.js"
+    "test": "node tools/test.js && node updater/update-test.js",
+    "release": "node tools/build.js && node updater/release.js"
   },
   "dependencies": {
     "mqtt": "5.16.1",

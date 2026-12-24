@@ -120,8 +120,11 @@
     <p>Choose and set up the app on the <b>Setup</b> key.</p>
   </details>
   </div>
+
+  <div id="updateRow"></div>
 </div>
 
+<script src="update-row.js"></script>
 <script>
 (function () {
   var ws = null, uuid = '', action = '', settings = {}, st = null;
@@ -343,6 +346,8 @@
   $('lhmOpen').addEventListener('click', function () { send({ event: 'openUrl', payload: { url: 'http://127.0.0.1:' + (globals.lhmPort || 8085) + '/' } }); });
   $('hwiSite').addEventListener('click', function () { toPlugin({ type: 'open', url: 'https://www.hwinfo.com/download/' }); });
 
+  var updateRow = UpdateRow($('updateRow'), 'System Vitals', toPlugin);
+
   function connect(port, inUUID, registerEvent, appInfo, actionInfo) {
     uuid = inUUID;
     try {
@@ -363,7 +368,7 @@
       var p = msg.payload || {};
       if (msg.event === 'didReceiveSettings') { settings = p.settings || {}; render(); }
       else if (msg.event === 'didReceiveGlobalSettings') { readGlobals(p.settings); render(); }
-      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; if (p.global) readGlobals(p.global); showStatus(p); render(); }
+      else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') { st = p; if (p.global) readGlobals(p.global); showStatus(p); render(); updateRow.show(p.update); }
     };
   }
   window.connectElgatoStreamDeckSocket = connect;

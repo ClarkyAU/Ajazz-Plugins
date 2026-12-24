@@ -15,4 +15,4 @@ function contentBox(svg) {
   const r = new Resvg(stripped, opts());
   return r.getBBox();
 }
-module.exports = { toPng, contentBox };
+module.exports = { FONTS, toPng, contentBox };

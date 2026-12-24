@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It turns Tuya / Smart Life Wi-Fi devices on and off from your keys: Arlec Grid Connect, Brilliant, Mirabella, Deta and other Tuya-based brands. The keys show the real state, even when something is switched from Google Home or the phone.
 
 - **Plugin ID:** `com.clarkyau.smarthome`
-- **Version:** 2.0.0 (Oct 2026)
+- **Version:** 2.1.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software (3.10.188.226 or newer, it includes Node.js), and devices that are in the Smart Life app. Nothing else to install: it runs on the Node 20 inside the Ajazz software and the PowerShell that comes with Windows.
 - **Replaces:** the first version, `dev.smarthome.tuya`. The installer moves its keys and saved account details over and removes it.
 
@@ -28,7 +28,7 @@ Every device key has:
 
 ## Install (plain steps)
 
-1. Download `releases/com.clarkyau.smarthome-2.0.0.zip` and unzip the whole thing.
+1. Download `releases/com.clarkyau.smarthome-2.1.0.zip` and unzip the whole thing.
 2. Double-click `install.bat` inside it. It closes the Ajazz software, copies the plugin in and starts the software again. Your key settings and device list are kept.
 3. If Windows asks whether "node.exe" may use the network, choose Allow (private networks). That lets the plugin find your devices.
 4. In the Ajazz software, drag the **Setup** key onto your deck (the side screen is a good spot), click it, paste your Access ID and Access Secret, and press "Save & connect".
@@ -36,7 +36,9 @@ Every device key has:
 
 To remove it, double-click `uninstall.bat` (from the unzipped release). Your saved settings stay.
 
-The `install.bat` and `uninstall.bat` in this folder are copies of the ones inside the zip. They only work next to `install.ps1` and the plugin folder, so use the ones from the unzipped release.
+## Updates
+
+In the settings of any Smart Home key, look under **Version**: press **Check for updates**, then **Update to ...**. It downloads the new version from this repo, checks it, closes the Ajazz software, installs it and opens the software again. Your keys, account details and device list are kept. If anything goes wrong, the old version is put back and the panel says why. It also looks for a new version by itself once a day, but never installs one without your press. 2.1.0 is the first version with this button, so installing it is the last time you need the zip.
 
 ## What is tested, and what needs the real hardware
 

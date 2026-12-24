@@ -6,7 +6,7 @@
 //     plugin/assets/       (renderer + fonts)
 //     propertyInspector/   (settings panel)
 //     static/              (action icons, drawn by the plugin's own renderer)
-// plus install.bat / uninstall.bat next to it.
+// updater/release.js makes the zips, with the files in installer/ next to it.
 
 const fs = require('fs');
 const path = require('path');
@@ -91,9 +91,7 @@ async function main() {
   copyDir(path.join(ROOT, 'propertyInspector'), path.join(OUT, 'propertyInspector'));
   fs.copyFileSync(path.join(ROOT, 'plugin-files', 'README.txt'), path.join(OUT, 'README.txt'));
   writeManifest();
-  for (const f of ['install.bat', 'install.ps1', 'uninstall.bat', 'uninstall.ps1']) {
-    fs.copyFileSync(path.join(ROOT, 'installer', f), path.join(ROOT, 'dist', f));
-  }
+  require('../updater/release').addUpdater(OUT);
 
   // Action icons
   const { makeIcons } = require('./make-icons');
