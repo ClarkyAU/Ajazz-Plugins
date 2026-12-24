@@ -67,10 +67,12 @@ function parse(xml) {
     for (const [, key, value] of inside.matchAll(/([\w:-]+)="([^"]*)"/g)) a[key] = plain(value);
     if (tag === 'Sound') list.sounds.push({ index: Number(a.index), title: a.title || '', file: a.url || '', category: open[open.length - 1] || '' });
     else {
-      if (a.name) list.categories.push({ index: Number(a.index), name: a.name });
-      if (!empty) open.push(a.name || '');
+      const name = a.type === '1' ? '' : a.name || ''; // type 1 is "All sounds", which is hidden unless you show it in Soundpad
+      if (name) list.categories.push({ index: Number(a.index), name });
+      if (!empty) open.push(name);
     }
   }
+  list.sounds.sort((a, b) => !a.category - !b.category); // so a sound's own category comes before "All sounds"
   return list;
 }
 

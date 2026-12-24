@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 1.0.1 - 2026-12-24
+
+- The settings no longer list "All sounds", Soundpad's hidden list, as an empty category.
+- Checked with the real Soundpad (4.0.35), without playing anything: it reads the whole list.
+
 ## 1.0.0 - 2026-12-24
 
 - First version: a Soundpad plugin of our own, written from scratch. Keys: Play Sound, Stop, Pause, Random Sound and Record.

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
-  "sha256": "3205625fff1067878b96bc7e721a898c282b79b66fe2699e730d142603fd874d",
-  "notes": "First version: a Soundpad plugin of our own, written from scratch. Keys: Play Sound, Stop, Pause, Random Sound and Record."
+  "version": "1.0.1",
+  "sha256": "c8d281f72f56c5dc03d4b9d797e5a52cbb84b2e71bc7d181a21735fd08f31f8a",
+  "notes": "The settings no longer list \"All sounds\", Soundpad's hidden list, as an empty category."
 }

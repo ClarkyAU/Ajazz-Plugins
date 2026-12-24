@@ -28,7 +28,7 @@ class FakeSoundpad {
   }
   close() { for (const s of this.sockets) s.destroy(); return new Promise((ok) => this.server.close(ok)); }
 
-  tag(sound) { return `<Sound index="${this.sounds.indexOf(sound) + 1}" url="${esc(sound.url)}" artist="" title="${esc(sound.title)}" duration="0:10" addedOn="2026-10-08" lastPlayedOn="" playCount="0"/>`; }
+  tag(sound) { return `<Sound index="${this.sounds.indexOf(sound) + 1}" url="${esc(sound.url)}" artist="" title="${esc(sound.title)}" duration="0:10" addedOn="2026-10-08" lastPlayedOn="" playCount="0" tag="${esc(sound.title)}"/>`; }
   categories() { return [...new Set(this.sounds.map((s) => s.category))]; }
   play(sound) {
     if (!sound) return 'R-404';
@@ -51,11 +51,11 @@ class FakeSoundpad {
       case 'GetSoundlist': {
         const [from, to] = inside ? args.map(Number) : [1, this.sounds.length];
         const some = this.sounds.slice(from - 1, to);
-        return some.length || !inside ? `<?xml version="1.0" encoding="UTF-8"?><Soundlist>${some.map((s) => this.tag(s)).join('')}</Soundlist>` : 'R-404';
+        return '<?xml version="1.0" encoding="UTF-8"?>\n' + (some.length ? `<Soundlist>\n  ${some.map((s) => this.tag(s)).join('\n  ')}\n</Soundlist>\n` : '<Soundlist/>\n');
       }
       case 'GetCategories':
-        return '<?xml version="1.0" encoding="UTF-8"?><Categories><Category index="1" type="1" name="" hidden="true"/>'
-          + this.categories().map((c, i) => `<Category index="${i + 2}" name="${esc(c)}">${args[0] === 'true' ? this.sounds.filter((s) => s.category === c).map((s) => this.tag(s)).join('') : ''}</Category>`).join('') + '</Categories>';
+        return '<?xml version="1.0" encoding="UTF-8"?>\n<Categories>\n' + [['All sounds', this.showAll ? this.sounds : [], this.showAll ? ' type="1"' : ' type="1" hidden="true"'], ...this.categories().map((c) => [c, this.sounds.filter((s) => s.category === c), ''])]
+          .map(([name, sounds, more], i) => `  <Category index="${i + 1}"${more} name="${esc(name)}"` + (args[0] === 'true' && sounds.length ? `>\n    ${sounds.map((s) => this.tag(s)).join('\n    ')}\n  </Category>\n` : '/>\n')).join('') + '</Categories>\n';
       case 'DoPlaySound': return this.play(this.sounds[args[0] - 1]);
       case 'DoPlayRandomSound': return this.play(this.sounds[0]);
       case 'DoPlayRandomSoundFromCategory': return this.play(this.sounds.find((s) => s.category === this.categories()[args[0] - 2]));

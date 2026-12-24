@@ -11,10 +11,11 @@
 ## Soundpad's remote control
 From Soundpad's own documentation and example (https://www.leppsoft.com/soundpad/help/manual/tutorial/rc). Used here:
 - Pipe `\\.\pipe\sp_remote_control`. Write a command as text, without a line end. The answer is `R-200` (done), `R-404` (not found) and so on, one word, or XML.
-- `GetCategories(true, false)`: the categories with their sounds. The first one is hidden and has no name (all sounds). `GetSoundlist(4, 4)`: only sound 4. Places count from 1.
+- `GetCategories(true, false)`: the categories with their sounds. The first one has `type="1"`: "All sounds", hidden and empty unless it is shown in Soundpad. `GetSoundlist(4, 4)`: only sound 4. Places count from 1.
 - `DoPlaySound(4)`, `DoStopSound()`, `DoTogglePause()`, `DoPlayRandomSound(true, true)`, `DoPlayRandomSoundFromCategory(3, true, true)` (speakers, microphone), `DoStartRecording()`, `DoStopRecording()`.
+- Seen with Soundpad 4.0.35 on 24 Dec 2026: 0.2 ms for a short answer and 4 ms for the whole list (26 KB for 95 sounds). A place after the end gives an empty `<Soundlist/>`, not `R-404`. The places in `GetCategories` and `GetSoundlist` are the same numbers.
 - The example warns that commands in the same millisecond can break the pipe, so we wait for each answer and at least until the next millisecond.
-- A press asks for the one place where the sound was. Only if another sound is there now does it ask for the whole list (21 KB for 95 sounds).
+- A press asks for the one place where the sound was. Only if another sound is there now does it ask for the whole list.
 
 ## The Ajazz software
 - Pages are `profiles\...\manifest.json`, 4 spaces, with the picture as `Images/sound` when the key has no picture of its own. They can only be changed safely while the software is closed.

@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E. It plays the sounds of your [Soundpad](https://www.leppsoft.com/soundpad/) and **brings the keys of the old Soundpad plugin over**.
 
 - **Plugin ID:** `com.clarkyau.soundpad`
-- **Version:** 1.0.0 (24 Dec 2026)
+- **Version:** 1.0.1 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, and Soundpad. Nothing else to install: it runs on the Node 20 inside the Ajazz software. It does not need the Soundpad plugin from the Ajazz store or the [Soundpad patch](../soundpad).
 
 ## Keys
@@ -32,9 +32,10 @@ Keys for **Remove sound** and **Load sound list** stay with the old plugin, beca
 
 ## Tested and not tested
 
-- 63 checks of the built plugin on Node 20.8.1, with a pretend deck and a pretend Soundpad: moved, sorted, renamed, removed and same-named sounds, holding, quick presses in a row, Soundpad closed or not answering, the settings panel, and moving keys there and back.
+- 64 checks of the built plugin on Node 20.8.1, with a pretend deck and a pretend Soundpad: moved, sorted, renamed, removed and same-named sounds, holding, quick presses in a row, Soundpad closed or not answering, the settings panel, and moving keys there and back.
 - Moving was also tried on a copy of the author's own pages: 88 keys on 16 pages. Only the names of the actions changed, and moving back gave exactly the same files.
-- **Not tested yet:** with the real Soundpad, and moving keys while the real Ajazz software is open. It is closed and opened by the same code as for updates.
+- With the real Soundpad 4.0.35, without playing anything: reading the list (95 sounds). 72 of the author's 73 Play Sound keys found their sound; the other one's sound had been removed from Soundpad.
+- **Not tested yet:** playing with the real Soundpad, and moving keys while the real Ajazz software is open. It is closed and opened by the same code as for updates.
 
 ## Updates
 

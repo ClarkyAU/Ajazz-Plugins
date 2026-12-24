@@ -188,6 +188,10 @@ const TESTS = {
     d.panel('play', { type: 'reload' });
     s = await d.state((p) => !p.problem && p.sounds.length);
     check(s && s.sounds.length === 9 && s.categories.map((c) => c.name).join() === 'My Sounds,Animals,Music' && s.sound === 4, 'Reload: the sounds, the categories without the hidden one, and which sound this key has', s);
+    d.soundpad.showAll = true;
+    d.panel('play', { type: 'reload' });
+    s = await d.state((p) => p.sounds.length === 18);
+    check(s && s.categories.length === 3 && s.sounds.slice(0, 9).every((x) => x.category) && s.sound === 4, '"All sounds" shown in Soundpad: the panel still lists your own categories', s);
     d.panel('play', { type: 'settings', settings: { SoundSelect: 'cat-meow', CategorySelect: 'Animals', File: 'C:\\Sounds\\cat-meow.mp3' } });
     s = await d.state((p) => p.sound === 5);
     check(s && (await d.press('play')).pop() === 'DoPlaySound(5)', 'another sound is chosen and plays');
