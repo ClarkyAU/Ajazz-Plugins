@@ -1,0 +1,14 @@
+{
+  "storeVersion": "1.0.0",
+  "plugins": [
+    { "id": "bambu-monitor", "name": "Bambu Monitor", "what": "Bambu Lab printer status, temperatures, filament and controls", "folder": "com.clarkyau.bambumonitor.sdPlugin", "zip": "com.clarkyau.bambumonitor" },
+    { "id": "icue-battery", "name": "iCUE Battery", "what": "Real battery percentage of a Corsair headset", "folder": "com.clarkyau.icuebattery.sdPlugin", "zip": "com.clarkyau.icuebattery" },
+    { "id": "mouse-info", "name": "Mouse Info", "what": "Wireless mouse battery, connection and profile", "folder": "com.clarkyau.mouseinfo.sdPlugin", "zip": "com.clarkyau.mouseinfo" },
+    { "id": "moza-r5-work-mode", "name": "Moza R5 Work Mode", "what": "Switches a Moza R5 wheel base between Standby and Work", "folder": "com.clarkyau.mozabase.sdPlugin", "zip": "com.clarkyau.mozabase" },
+    { "id": "media", "name": "Now Playing", "what": "Album art, title, progress and media buttons", "folder": "com.clarkyau.nowplaying.sdPlugin", "zip": "com.clarkyau.nowplaying" },
+    { "id": "smart-home", "name": "Smart Home", "what": "Turns Tuya / Smart Life devices on and off", "folder": "com.clarkyau.smarthome.sdPlugin", "zip": "com.clarkyau.smarthome" },
+    { "id": "soundpad", "name": "Soundpad patch", "what": "Makes the Ajazz store's Soundpad plugin play the right sounds", "folder": "com.hotspot.soundpad.sdPlugin", "zip": "com.hotspot.soundpad-patch", "versionFile": "patch/version.json", "installedFile": "patch/index.js", "needsFolder": "com.hotspot.soundpad.sdPlugin", "needsName": "Soundpad Integration from the Ajazz store" },
+    { "id": "sensors", "name": "System Vitals", "what": "CPU, memory, graphics card, disks, network and sensors", "folder": "com.clarkyau.sysvitals.sdPlugin", "zip": "com.clarkyau.sysvitals" },
+    { "id": "truenas", "name": "TrueNAS", "what": "Live TrueNAS stats, and starting and stopping apps", "folder": "com.clarkyau.truenas.sdPlugin", "zip": "com.clarkyau.truenas" }
+  ]
+}

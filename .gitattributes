@@ -3,3 +3,5 @@
 *.dll binary
 *.wasm binary
 *.ttf binary
+*.exe binary
+*.ico binary

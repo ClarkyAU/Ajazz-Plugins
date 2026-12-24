@@ -16,7 +16,15 @@ Plugins for the **Ajazz AKP153E** and its "Stream Dock AJAZZ Global" software (3
 
 Click a plugin's name for its keys, settings and what it needs.
 
-## Install
+## Plugin store
+
+The easiest way to get them: **[download the Ajazz Plugin Store](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/store/AjazzPluginStore.exe)** and open it. It shows all the plugins and installs, updates and removes them with one click.
+
+![The Ajazz Plugin Store](store/window.png)
+
+Windows may warn about it the first time, because the program isn't signed. Click **More info**, then **Run anyway**.
+
+## Install without the store
 
 1. Download the plugin from the table and unzip the whole thing.
 2. Double-click `install.bat` in the unzipped folder. It closes the Ajazz software, installs the plugin and opens the software again.
@@ -24,13 +32,13 @@ Click a plugin's name for its keys, settings and what it needs.
 
 The Soundpad patch needs **Soundpad Integration** from the Ajazz store installed first.
 
-## Update
+## Update without the store
 
 Click any of the plugin's keys and find **Version** in its settings. Press **Check for updates**, then **Update to ...**. Your keys and settings are kept.
 
 If there's no **Version** section, your copy is from before the Update button. Install the new version once as above.
 
-## Uninstall
+## Uninstall without the store
 
 Double-click `uninstall.bat` in the unzipped folder. Your key settings are kept.
 

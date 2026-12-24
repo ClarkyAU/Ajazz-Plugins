@@ -12,7 +12,8 @@
 1. Raise the version and add it to the plugin's `CHANGELOG.md`. The first line under it is what the Update button shows.
 2. In the plugin's `source/` folder, run `npm run build`, `npm test` and `npm run release` (Media and TrueNAS: `npm run package`). It puts both zips in `releases/` and writes `latest.json`.
 3. Update the version in the plugin's `README.md`, and the version and download link in the main [README](README.md).
-4. Push to `main`. **This offers the update to every installed copy.** GitHub can take about 5 minutes to show it.
+4. A new plugin also needs an entry in the [store](store/README.md#adding-a-plugin-to-the-store).
+5. Push to `main`. **This offers the update to every installed copy.** GitHub can take about 5 minutes to show it.
 
 ## Where things are
 
@@ -24,6 +25,7 @@ plugins/<name>/
   latest.json      the newest version; the Update button reads it
   releases/        a zip to install and a -source zip for each version
   source/          full source, tests, build scripts
+store/             the Ajazz Plugin Store: the program, its plugin list and its source
 shared/updater/    the Update button, installer and release script most plugins use
 templates/         starting point for a new plugin
 docs/              lessons that apply to all plugins, and how the Moza Standby command was found
