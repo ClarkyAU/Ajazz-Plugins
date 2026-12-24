@@ -5,7 +5,7 @@
   "repoFolder": "bambu-monitor",
   "versionFile": "manifest.json",
   "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html"],
-  "keep": ["pages", "plugin.log", "plugin.log.1"],
+  "keep": ["pages", "images", "plugin.log", "plugin.log.1"],
   "result": "update-result.json",
   "release": {
     "built": "dist",
