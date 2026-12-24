@@ -70,4 +70,4 @@ function profileFor(mouse, core) {
   return Object.assign({ num, name: 'Profile ' + num, dpi: null, dpiColor: null, polling: null, wirelessPolling: null }, p || {}, { num, fromCore: !!c });
 }
 
-module.exports = { readCore, profileFor, hexToRgb, coreDir };
+module.exports = { readCore, profileFor };

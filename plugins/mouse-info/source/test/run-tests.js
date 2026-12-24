@@ -1,5 +1,5 @@
 // Mouse Info tests. Run with Node 20: node test/run-tests.js
-// 1) unit checks  2) the built plugin against a fake Ajazz host + fake mouse listener, with a whole
+// 1) unit checks  2) mouse.exe itself  3) the built plugin against a fake Ajazz host + fake mouse.exe, with a whole
 // deck of keys per scenario; every key image is checked against the AKP153E quirks; deck previews
 // are written to test/out/deck-<scenario>.png
 'use strict';
@@ -16,8 +16,8 @@ const { parseGloriousReport, MiceState } = require('../src/mice');
 const { readCore, profileFor } = require('../src/core');
 const { realPosition, computeLayout } = require('../src/layout');
 const R = require('../src/render');
-const INTER = ['Regular', 'SemiBold', 'Bold'].map(w => '/usr/share/fonts/opentype/inter/Inter-' + w + '.otf').filter(f => fs.existsSync(f));
-const FONT = { fontFiles: INTER, loadSystemFonts: false, defaultFontFamily: 'Inter' };
+// Segoe UI is what the keys are drawn with on Windows.
+const FONT = { fontFiles: ['segoeui', 'seguisb', 'segoeuib'].map(f => 'C:\\Windows\\Fonts\\' + f + '.ttf'), loadSystemFonts: false, defaultFontFamily: 'Segoe UI' };
 
 let failures = 0, passes = 0;
 function check(name, fn) {
@@ -103,6 +103,29 @@ function units() {
     s.setGloriousDevices([{ pid: '821D', model: 'Model I 2', conn: 'receiver' }], 5);
     assert.strictEqual(m.charging, false); assert.ok(!R.levelIsOld(m));
   });
+  check('charging also after a restart with the cable in', () => {
+    const before = new MiceState();
+    before.setGloriousDevices([{ pid: '821D', model: 'Model I 2', conn: 'receiver' }], 1);
+    before.gloriousReport({ pid: '821D', model: 'Model I 2', conn: 'receiver', hex: '06fb1500' }, 2);
+    before.setGloriousDevices([{ pid: '821A', model: 'Model I 2', conn: 'cable' }], 3);
+    const s = new MiceState(JSON.parse(JSON.stringify(before)));
+    s.setGloriousDevices([], 10);
+    s.setGloriousDevices([{ pid: '821A', model: 'Model I 2', conn: 'cable' }], 11);
+    const m = s.selected('auto', 'auto');
+    assert.strictEqual(m.charging, true); assert.ok(R.batteryKey(m, {}).includes('>Charging<'));
+    s.setGloriousDevices([{ pid: '821A', model: 'Model I 2', conn: 'cable' }], 12);
+    assert.strictEqual(m.cableSince, 11);
+  });
+  check('nothing to save while the level stays the same', () => {
+    const s = new MiceState(), report = (hex, t) => { s.dirty = false; s.gloriousReport({ pid: '821D', model: 'Model I 2', conn: 'receiver', hex }, t); return s.dirty; };
+    assert.deepStrictEqual([report('06fb1500', 1), report('06fb1500', 2), report('06fb1400', 3), report('06fb1401', 4), report('06fb1401', 5)], [true, false, true, true, false]);
+    assert.strictEqual(s.selected('auto', 'auto').levelAt, 5);
+  });
+  check('a name with a percent sign', () => {
+    const s = new MiceState();
+    s.setBluetooth([{ id: 'A', name: '100% #1 Mouse', level: 40 }], 1);
+    for (const svg of [R.setupKey(s.selected('auto', 'auto'), 'ok'), R.connectionKey(s.selected('auto', 'auto'))]) assert.deepStrictEqual(imageProblems(R.dataUrl(svg)), []);
+  });
   check('mouse choice', () => {
     const s = new MiceState();
     s.setBluetooth([{ id: 'A', name: 'WH-1000XM5', level: 90 }, { id: 'B', name: 'MX Master 3S', level: 40 }], 1);
@@ -139,6 +162,27 @@ function units() {
 }
 
 // ------------------------------------------------------------------ fake host
+// mouse.exe, with whatever mice this PC has. It only listens.
+async function helperTest() {
+  const lines = [], p = spawn(path.join(BUILD, 'plugin', 'mouse.exe'), { windowsHide: true });
+  const kinds = () => lines.map(l => l.type).filter(t => t === 'devices' || t === 'bt').join();
+  let rest = '';
+  p.stdout.on('data', d => { const parts = (rest + d).split('\n'); rest = parts.pop(); for (const l of parts) lines.push(JSON.parse(l)); });
+  const ended = new Promise(r => p.on('exit', (code) => r(code)));
+  await new Promise(r => setTimeout(r, 1500));
+  const first = kinds();
+  p.stdin.write('rescan\n');
+  await new Promise(r => setTimeout(r, 1500));
+  const second = kinds();
+  p.stdin.end();
+  const code = await Promise.race([ended, new Promise(r => setTimeout(r, 3000))]);
+  if (code !== 0) p.kill();
+  check('mouse.exe looks once, again when asked, and stops with the plugin', () => {
+    assert.strictEqual(lines[0].type, 'ready'); assert.strictEqual(first, 'devices,bt'); assert.strictEqual(second, 'devices,bt,devices,bt'); assert.strictEqual(code, 0);
+    assert.ok(!lines.some(l => l.type === 'log'), JSON.stringify(lines.filter(l => l.type === 'log')));
+  });
+}
+
 // Real position -> reported (hardware order) coordinates.
 function reported(col, row) {
   if (col === 5) return { column: 5, row };
@@ -160,7 +204,7 @@ function runScenario(scenario, opts) {
   return new Promise((resolve) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mouseinfo-'));
     fs.cpSync(BUILD, dir, { recursive: true });
-    fs.mkdirSync(path.join(dir, 'diag', 'core'), { recursive: true }); // left over from the probe build
+    if (opts.saved) { fs.mkdirSync(path.join(dir, 'data')); fs.writeFileSync(path.join(dir, 'data', 'mice.json'), JSON.stringify(opts.saved)); }
     const images = new Map(), sent = [], piStates = [];
     const wss = new WebSocketServer({ port: 0 });
     let sock, plugin;
@@ -195,7 +239,10 @@ function runScenario(scenario, opts) {
         try { plugin.kill(); } catch (e) { }
         wss.close();
         const log = fs.existsSync(path.join(dir, 'plugin.log')) ? fs.readFileSync(path.join(dir, 'plugin.log'), 'utf8') : '';
-        resolve({ images, sent, piStates, log, dir, diagGone: !fs.existsSync(path.join(dir, 'diag')) });
+        const saved = path.join(dir, 'data', 'mice.json');
+        const data = fs.existsSync(saved) ? JSON.parse(fs.readFileSync(saved, 'utf8')) : null;
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+        resolve({ images, sent, piStates, log, data });
       }, 700);
     }, opts.wait || 2200);
   });
@@ -224,14 +271,19 @@ async function hostTests() {
   const scenarios = [
     ['receiver', 'Model I 2 wireless, 21 ％, profile 1 (from Glorious Core)'],
     ['cable', 'Plugged in by cable: Charging (the mouse reports nothing on the cable)'],
+    ['restart', 'Started with the cable already in: Charging'],
     ['profile', 'Profile button pressed on the mouse: profile 3'],
     ['low', 'Low battery (12 ％)'],
     ['waiting', 'Receiver found, mouse has not sent its level yet'],
     ['none', 'No mouse found'],
     ['bluetooth', 'Bluetooth mouse (MX Master 3S) through Windows'],
   ];
-  for (const [sc, title] of scenarios) {
-    const r = await runScenario(sc, { pressSetup: sc === 'none', wait: 2200 });
+  const saved = { version: 2, mice: { 'glorious:821': { id: 'glorious:821', source: 'glorious', name: 'Glorious Model I 2', short: 'Model I 2', conn: 'cable', level: 21, levelAt: 5, coreProduct: 'ModelI2Wireless' } } };
+  // All at the same time: each has its own folder and host.
+  const crashed = runScenario('crash', { wait: 5200 });
+  const runs = await Promise.all(scenarios.map(([sc]) => runScenario(sc, { pressSetup: sc === 'none', wait: 2200, saved: sc === 'restart' ? saved : null })));
+  for (const [i, [sc, title]] of scenarios.entries()) {
+    const r = runs[i];
     check(sc + ': registered and every key drawn', () => {
       assert.ok(r.sent.some(m => m.event === 'registerPlugin' && m.uuid === 'PLUGIN'));
       for (const [ctx] of DECK) assert.ok(r.images.has(ctx), 'no image for ' + ctx);
@@ -245,10 +297,11 @@ async function hostTests() {
       const m2 = r.piStates.filter(m => m.context === 'm2').pop();
       assert.strictEqual(m2.payload.role, 'connection');
     });
-    check(sc + ': probe leftovers removed', () => assert.ok(r.diagGone));
     const img = c => r.images.get(c);
     if (sc === 'receiver') check('receiver: battery, connection and profile shown', () => {
-      assert.ok(/Battery Model I 2 \(receiver, read\): 21/.test(r.log));
+      assert.strictEqual(r.log.match(/Battery Model I 2 \(receiver\): 21/g).length, 1);
+      assert.strictEqual(r.log.match(/Message from Model I 2/g).length, 1); // the same kind came twice
+      assert.strictEqual(r.data.mice['glorious:821'].level, 21); assert.ok(r.data.mice['glorious:821'].levelAt > 1e12);
       assert.ok(img('m1').includes('>21</text>') && img('m1').includes('Low') === false);
       assert.ok(img('m2').includes('Wireless'));
       assert.ok(img('m3').includes('>1</text>') && img('m3').includes('1600 DPI') && img('m3').includes('rgb(255,38,38)'));
@@ -256,13 +309,13 @@ async function hostTests() {
       assert.ok(!/DPI|Hz/.test(img('p2')));
       assert.ok(img('b1').includes('Low battery'), 'warning at 30');
     });
-    if (sc === 'cable') check('cable: shows Charging, no stale number, no low warning', () => {
+    if (sc === 'cable' || sc === 'restart') check(sc + ': shows Charging, no stale number, no low warning', () => {
       assert.ok(img('m1').includes('>Charging</text>') && img('m1').includes('On cable') && !img('m1').includes('>21</text>'));
       assert.ok(img('m2').includes('Cable') && img('m2').includes('Charging'));
       assert.ok(!img('b1').includes('Low battery'));
     });
     if (sc === 'profile') check('profile: switch on the mouse shows at once', () => {
-      assert.ok(/Profile switched on Model I 2 \(receiver, consumer\): 3/.test(r.log));
+      assert.ok(/Profile switched on Model I 2 \(receiver\): 3/.test(r.log));
       assert.ok(img('m3').includes('>3</text>') && img('m3').includes('3200 DPI'));
     });
     if (sc === 'low') check('low: red warning', () => { assert.ok(img('m1').includes('Low battery')); assert.ok(img('m1').includes('rgb(58,18,20)')); });
@@ -274,9 +327,9 @@ async function hostTests() {
     deckPreview(r.images, title.replace(/％/g, '%'), path.join(OUT, 'deck-' + sc + '.png'));
     fs.writeFileSync(path.join(OUT, 'log-' + sc + '.txt'), r.log);
   }
-  const r = await runScenario('crash', { wait: 2500 });
-  check('listener crash: restarts and setup key says so', () => {
-    assert.ok((r.log.match(/Starting listener/g) || []).length >= 2, 'did not restart');
+  const r = await crashed;
+  check('mouse.exe keeps stopping: started again less and less often, and the setup key says so', () => {
+    assert.strictEqual((r.log.match(/mouse.exe stopped \(exit code 3\)/g) || []).length, 2, r.log); // after 0 and 2 s, next at 6 s
     assert.ok(r.images.get('setup').includes('not running'));
   });
 }
@@ -284,7 +337,7 @@ async function hostTests() {
 (async () => {
   console.log('Node ' + process.version);
   units();
-  await hostTests();
+  await Promise.all([helperTest(), hostTests()]);
   console.log(passes + ' passed, ' + failures + ' failed');
   process.exit(failures ? 1 : 0);
 })();

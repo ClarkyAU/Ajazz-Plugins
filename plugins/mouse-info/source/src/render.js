@@ -5,7 +5,6 @@
 
 const { CONN_LABEL } = require('./mice');
 
-const S = 144, GAP = 28, STEP = S + GAP;
 const C = {
   bg: 'rgb(18,20,26)', bgLow: 'rgb(58,18,20)', text: 'rgb(236,239,244)', muted: 'rgb(150,158,172)',
   dim: 'rgb(92,98,110)', grid: 'rgb(44,48,58)', green: 'rgb(74,222,128)', amber: 'rgb(251,191,36)',
@@ -15,7 +14,7 @@ const FONT = 'Segoe UI, Arial, sans-serif';
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/#/g, '＃').replace(/%/g, '%');
+    .replace(/#/g, '＃').replace(/%/g, '％');
 }
 function text(x, y, size, content, fill, opts) {
   opts = opts || {};
@@ -51,10 +50,9 @@ function fitSize(s, sizes, max, bold) {
   const z = sizes[sizes.length - 1];
   return { text: fit(s, z, max, bold), size: z };
 }
-function svg(body, vx, vy, bg) {
-  vx = vx || 0; vy = vy || 0;
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="' + vx + ' ' + vy + ' 144 144">' +
-    '<rect x="' + vx + '" y="' + vy + '" width="144" height="144" fill="' + (bg || C.bg) + '"/>' + body + '</svg>';
+function svg(body, bg) {
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">' +
+    '<rect x="0" y="0" width="144" height="144" fill="' + (bg || C.bg) + '"/>' + body + '</svg>';
 }
 function dataUrl(s) { return 'data:image/svg+xml;charset=utf8,' + s; }
 
@@ -129,17 +127,12 @@ function percentShape(x, y, size, color) {
     '<circle cx="' + (x + w - r - sw / 2).toFixed(1) + '" cy="' + (y - r - sw / 2).toFixed(1) + '" r="' + r.toFixed(1) + '" fill="none" stroke="' + color + '" stroke-width="' + sw.toFixed(1) + '"/>' +
     '<line x1="' + (x + w - sw).toFixed(1) + '" y1="' + top.toFixed(1) + '" x2="' + (x + sw).toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + color + '" stroke-width="' + sw.toFixed(1) + '" stroke-linecap="round"/>';
 }
-// Big number with a smaller unit after it, centred as one line. unit '%' is drawn as shapes.
-function bigNumber(y, num, unit, color, numSize, unitSize) {
-  numSize = numSize || 52; unitSize = unitSize || 26;
-  if (!unit) return text(72, y, numSize, esc(num), color, { weight: 700 });
-  if (unit === '%') {
-    const nw = textWidth(num, numSize, true), gap = numSize * 0.06, pw = unitSize * 0.62;
-    const x0 = 72 - (nw + gap + pw) / 2;
-    return text((x0 + nw).toFixed(1), y, numSize, esc(num), color, { weight: 700, anchor: 'end' }) + percentShape(x0 + nw + gap, y, unitSize, color);
-  }
-  return '<text x="72" y="' + y + '" font-family="' + FONT + '" fill="' + color + '" text-anchor="middle" font-weight="700">' +
-    '<tspan font-size="' + numSize + '">' + esc(num) + '</tspan><tspan font-size="' + unitSize + '" dx="3">' + esc(unit) + '</tspan></text>';
+function bigNumber(y, num, color, size) { return text(72, y, size || 52, num, color, { weight: 700 }); }
+// The level with a smaller percent sign, centred as one line.
+function bigPercent(y, num, color) {
+  const nw = textWidth(num, 52, true), gap = 52 * 0.06, pw = 26 * 0.62;
+  const x0 = 72 - (nw + gap + pw) / 2;
+  return text((x0 + nw).toFixed(1), y, 52, num, color, { weight: 700, anchor: 'end' }) + percentShape(x0 + nw + gap, y, 26, color);
 }
 
 // ---------------------------------------------------------------- key types
@@ -158,9 +151,9 @@ function batteryKey(m, settings) {
   const col = gone ? C.dim : levelColor(level, low);
   const isLow = !gone && !charging && level != null && low != null && level <= low;
   let b = batteryIcon(37, 16, 62, 34, level, col, charging);
-  b += bigNumber(106, level == null ? '--' : String(level), level == null ? '' : '%', level == null ? C.dim : (gone ? C.muted : (isLow ? C.red : C.text)));
+  b += level == null ? bigNumber(106, '--', C.dim) : bigPercent(106, level, gone ? C.muted : isLow ? C.red : C.text);
   b += text(72, 134, 22, esc(statusLabel(m, low)), isLow ? C.red : charging ? C.blue : C.muted);
-  return svg(b, 0, 0, isLow ? C.bgLow : C.bg);
+  return svg(b, isLow ? C.bgLow : C.bg);
 }
 
 function connectionKey(m) {
@@ -179,14 +172,14 @@ function profileKey(m, profile, settings) {
   const detail = (settings && settings.detail) || 'dpi';
   let b = text(72, 32, 22, 'Profile', C.muted);
   if (!profile) {
-    b += bigNumber(96, '--', '', C.dim);
+    b += bigNumber(96, '--', C.dim);
     const why = !m ? 'No mouse' : m.source !== 'glorious' ? 'Not available' : 'Open Core';
     b += text(72, 132, 20, why, C.muted);
     return svg(b);
   }
   const col = profile.dpiColor || C.text;
   b += '<rect x="44" y="46" width="56" height="58" rx="12" fill="none" stroke="' + col + '" stroke-width="4"/>';
-  b += bigNumber(94, String(profile.num), '', C.text, 46);
+  b += bigNumber(94, profile.num, C.text, 46);
   let line = '';
   if (detail === 'dpi' && profile.dpi) line = profile.dpi + ' DPI';
   else if (detail === 'polling') {
@@ -217,7 +210,4 @@ function setupKey(m, status) {
   return svg(b);
 }
 
-module.exports = {
-  fitSize, batteryKey, connectionKey, profileKey, setupKey, dataUrl, esc, fit, textWidth,
-  lowLimit, levelColor, statusLabel, levelIsOld, C, S, GAP,
-};
+module.exports = { batteryKey, connectionKey, profileKey, setupKey, dataUrl, levelIsOld };

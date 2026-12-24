@@ -8,8 +8,7 @@ Record of this plugin. Update it whenever a decision is made.
   Claude missed this and re-asked questions answered on 2026-10-20, which annoyed the user.
 - The user wants Claude to build, test, install and read logs itself. Never hand them commands to run.
 - Build/test: `node tools/build.js`, `NODE20=/home/claude/tools/package/bin/node node test/run-tests.js`
-  (Node 20.8.1 unpacked in /home/claude/tools/package, PowerShell 7 in /home/claude/tools/pwsh for
-  `tools/check-cs.ps1`).
+  (Node 20.8.1 unpacked in /home/claude/tools/package). Since 1.5.0 building needs Windows.
 
 ## Decisions
 - 2026-10-20 (first chat): connects both wireless and cable; listen to the receiver (no other app
@@ -37,7 +36,7 @@ Record of this plugin. Update it whenever a decision is made.
   (%APPDATA%\Glorious Core\datastore\Devices.json currentDeviceProfileId + iterableProfileIds;
   DeviceProfiles.json mousePerformanceRecord: DpiStage[{value,color}], dpiSelectIndex, pollingrate,
   wirelessPollingRate). Profiles have no names.
-- Interfaces drop and come back every few minutes (ReadFile error 1167); listener rescans every 3 s.
+- Interfaces drop and come back every few minutes (ReadFile error 1167); the listener looked again every 3 s (since 1.5.0 Windows tells it).
 
 ## Found on the user's PC (confirmed 2026-10-21)
 - Glorious Core 2.1.21 (Electron). Its app.asar CAN be read by a plugin's Node (plain fs); the device
@@ -52,7 +51,6 @@ Record of this plugin. Update it whenever a decision is made.
 
 ## Known issues / not tested on hardware
 - Bluetooth mice and the Model O 2 / D 2 / O 2 Mini are tested against fakes only.
-- install.bat / uninstall.bat not run on the real PC (installed by copying files).
 - The test fixtures in source/test/fixtures/core use made-up profile and device IDs (the real ones
   were replaced before publishing).
 
@@ -64,6 +62,11 @@ Record of this plugin. Update it whenever a decision is made.
 - 1.3.0 (2026-10-21, installed, zips delivered): listen-only; cable shows Charging.
 - On GitHub: plugins/mouse-info/, v1.3.0, 2026-11-13.
 
+## Lighter version (1.5.0)
+- `mouse.exe` (helper/mouse.cs) replaces PowerShell with the compiled listener. It looks for mice when Windows reports a change (CM_Register_Notification) and once a minute for Bluetooth levels.
+- The cable sends nothing, so nobody knows since when the mouse is charging after a restart: it counts from the start of the plugin.
+- A message the plugin doesn't know is logged once per kind, for finding out what other models send.
+
 ## Updates from GitHub (1.4.0)
 - Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
-- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.
+- Installed copies read `latest.json` from the main branch, so pushing a new one to `main` is what publishes it. `npm run release` writes it together with both zips.

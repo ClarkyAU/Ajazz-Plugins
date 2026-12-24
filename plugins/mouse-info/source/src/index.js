@@ -10,7 +10,7 @@ const { realPosition, computeLayout } = require('./layout');
 const R = require('./render');
 const { Updater } = require('../updater/update');
 
-const VERSION = '1.4.0';
+const VERSION = require('../package.json').version;
 const ROOT = path.join(__dirname, '..');
 const LOG = path.join(ROOT, 'plugin.log');
 const DATA_DIR = path.join(ROOT, 'data');
@@ -19,13 +19,15 @@ const ID = 'com.clarkyau.mouseinfo';
 const A_SETUP = ID + '.setup', A_MOUSE = ID + '.mouse';
 
 // ---------------------------------------------------------------- log
+let logSize = 0;
+try { logSize = fs.statSync(LOG).size; } catch (e) { }
 function log(level, msg) {
   const line = new Date().toISOString() + ' [' + level + '] ' + msg + '\n';
   try {
-    const st = fs.statSync(LOG);
-    if (st.size > 2 * 1024 * 1024) fs.renameSync(LOG, LOG + '.old');
+    if (logSize > 512 * 1024) { fs.renameSync(LOG, LOG + '.old'); logSize = 0; }
+    fs.appendFileSync(LOG, line);
+    logSize += Buffer.byteLength(line);
   } catch (e) { }
-  try { fs.appendFileSync(LOG, line); } catch (e) { }
 }
 
 function parseArgs(argv) {
@@ -40,13 +42,12 @@ function loadSaved() {
 }
 const mice = new MiceState(loadSaved());
 let globals = { source: 'auto', mouseId: 'auto' };
-const keys = new Map(); // context -> {context, action, device, coords, pos, settings}
+const keys = new Map(); // context -> {context, action, device, pos, settings, image}
 let layout = new Map();
 let ws = null;
 let helperStatus = 'starting'; // starting | ok | error
 let searchingUntil = 0;
-let rawLogged = 0;
-const now = () => Date.now();
+const unknown = new Set(); // starts of messages that mean nothing to us, each logged once
 
 function readGlobals(g) {
   g = g || {};
@@ -57,86 +58,72 @@ function readGlobals(g) {
 }
 function selectedMouse() { return mice.selected(globals.source, globals.mouseId); }
 let core = null;
+// Glorious Core's files are only of interest to a Profile key.
+let coreTimer = null;
+function watchCore() {
+  const wanted = [...layout.values()].some(l => l.role === 'profile');
+  if (wanted === !!coreTimer) return;
+  clearInterval(coreTimer);
+  coreTimer = wanted ? setInterval(() => { if (refreshCore()) changed(); }, 3000) : null;
+  if (wanted) refreshCore();
+}
 function refreshCore() {
   let c = null;
   try { c = readCore(); } catch (e) { log('WARN', 'Could not read Glorious Core profiles: ' + e.message); }
-  if (c !== core) {
-    core = c;
-    const m = selectedMouse(), p = profileFor(m, core);
-    log('INFO', 'Glorious Core profiles: ' + (core ? [...core.entries()].map(([id, v]) => id + ' current ' + v.current + ' of ' + v.profiles.length).join(', ') : 'not found') + (p ? ' -> showing profile ' + p.num + (p.dpi ? ' (' + p.dpi + ' DPI)' : '') : ''));
-    return true;
-  }
-  return false;
+  if (c === core) return false;
+  core = c;
+  log('INFO', 'Glorious Core profiles: ' + (core ? [...core].map(([id, v]) => id + ' current ' + v.current + ' of ' + v.profiles.length).join(', ') : 'not found'));
+  return true;
 }
 
-let saveTimer = null;
-function saveSoon() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    if (!mice.dirty) return;
-    mice.dirty = false;
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(mice.toJSON()));
-      fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
-    } catch (e) { log('WARN', 'Could not save history: ' + e.message); }
-  }, 30e3);
+function save() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(mice.toJSON()));
+    fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
+  } catch (e) { log('WARN', 'Could not save the last level: ' + e.message); }
 }
 
 // ---------------------------------------------------------------- drawing
 function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-const lastImage = new Map();
-function setImage(ctx, svg) {
-  const url = R.dataUrl(svg);
-  if (lastImage.get(ctx) === url) return;
-  lastImage.set(ctx, url);
-  send({ event: 'setImage', context: ctx, payload: { image: url, target: 0 } });
-}
-
-function imageFor(k, t) {
+function imageFor(k) {
   const m = selectedMouse();
-  if (k.action === A_SETUP) {
-    const status = t < searchingUntil ? 'searching' : helperStatus === 'error' ? 'error' : 'ok';
-    return R.setupKey(m, status);
-  }
-  const L = layout.get(k.context) || { role: 'battery' };
-  const s = k.settings || {};
-  switch (L.role) {
-    case 'connection': return R.connectionKey(m, s);
-    case 'profile': return R.profileKey(m, profileFor(m, core), s);
-    default: return R.batteryKey(m, s);
+  if (k.action === A_SETUP) return R.setupKey(m, Date.now() < searchingUntil ? 'searching' : helperStatus);
+  switch (layout.get(k.context).role) {
+    case 'connection': return R.connectionKey(m);
+    case 'profile': return R.profileKey(m, profileFor(m, core), k.settings);
+    default: return R.batteryKey(m, k.settings);
   }
 }
 
 function relayout() {
-  const list = [...keys.values()].filter(k => k.action === A_MOUSE);
-  layout = computeLayout(list);
-  const desc = list.map(k => k.pos.col + ',' + k.pos.row + '=' + (layout.get(k.context) || {}).role).join(' ');
-  log('INFO', 'Layout: ' + (desc || '(no mouse keys)'));
+  layout = computeLayout([...keys.values()].filter(k => k.action === A_MOUSE));
+  watchCore();
 }
 function paintAll() {
-  const t = now();
   for (const k of keys.values()) {
-    try { setImage(k.context, imageFor(k, t)); } catch (e) { log('ERROR', 'Draw failed: ' + (e.stack || e)); }
+    const image = R.dataUrl(imageFor(k));
+    if (image === k.image) continue;
+    k.image = image;
+    send({ event: 'setImage', context: k.context, payload: { image, target: 0 } });
   }
 }
+function changed() { paintAll(); updatePanels(); }
 
 // ---------------------------------------------------------------- settings panel
 function panelState() {
   const m = selectedMouse();
-  const t = now();
   return {
     type: 'state',
-    version: VERSION, update: updater.view(),
+    update: updater.view(),
     global: globals,
     helper: helperStatus,
     selected: m ? m.id : null,
     core: !!core,
     profile: profileFor(m, core),
     mice: mice.list().map(x => ({
-      id: x.id, name: x.name, short: x.short, source: x.source, conn: x.conn, present: !!x.present,
-      level: x.level, charging: !!x.charging, ageMin: x.levelAt ? Math.round((t - x.levelAt) / 60e3) : null,
+      id: x.id, name: x.name, conn: x.conn, present: x.present,
+      level: x.level, charging: x.charging, ageMin: x.levelAt ? Math.round((Date.now() - x.levelAt) / 60e3) : null,
     })),
   };
 }
@@ -148,80 +135,72 @@ function updatePanels() {
   const st = panelState();
   for (const [ctx, action] of openPanels) {
     const L = layout.get(ctx);
-    send({ event: 'sendToPropertyInspector', action, context: ctx, payload: Object.assign({}, st, { role: L ? L.role : null, auto: L ? L.auto : null, groupSize: L ? L.group.length : 1 }) });
+    send({ event: 'sendToPropertyInspector', action, context: ctx, payload: Object.assign({}, st, { role: L ? L.role : null, groupSize: L ? L.group.length : 1 }) });
   }
 }
 
-// ---------------------------------------------------------------- listener helper
-let helper = null, helperBuf = '', helperRestarts = 0, helperTimer = null;
+// ---------------------------------------------------------------- mouse.exe
+let helper = null, helperStarted = 0, helperRestarts = 0, helperTimer = null;
 function startHelper() {
   if (helper) return;
   const fake = process.env.MOUSEINFO_FAKE_LISTENER;
-  let cmd, args;
-  if (fake) { cmd = process.execPath; args = [fake]; }
-  else {
-    cmd = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'runtime', 'listener.ps1')];
-  }
-  log('INFO', 'Starting listener: ' + path.basename(cmd));
+  helperStarted = Date.now();
   let p;
-  try { p = spawn(cmd, args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); }
-  catch (e) { onHelperExit('spawn failed: ' + e.message); return; }
-  helper = p; helperBuf = '';
+  try { p = helper = fake ? spawn(process.execPath, [fake]) : spawn(path.join(__dirname, 'mouse.exe'), { windowsHide: true }); }
+  catch (e) { return onHelperExit(e.message); }
+  let rest = '';
   p.stdout.setEncoding('utf8');
   p.stdout.on('data', d => {
-    helperBuf += d;
-    let i;
-    while ((i = helperBuf.indexOf('\n')) >= 0) {
-      const line = helperBuf.slice(0, i).trim(); helperBuf = helperBuf.slice(i + 1);
-      if (line) onHelperLine(line);
-    }
+    const lines = (rest + d).split('\n');
+    rest = lines.pop();
+    for (const line of lines) onHelperLine(line);
   });
-  p.stderr.setEncoding('utf8');
-  p.stderr.on('data', d => log('WARN', 'Listener stderr: ' + String(d).trim().slice(0, 500)));
-  p.on('error', e => { if (helper === p) onHelperExit('error: ' + e.message); });
+  p.stdin.on('error', () => { }); // it has stopped: see exit
+  p.stderr.on('data', d => log('WARN', 'mouse.exe: ' + String(d).trim().slice(0, 500)));
+  p.on('error', e => { if (helper === p) onHelperExit(e.message); });
   p.on('exit', code => { if (helper === p) onHelperExit('exit code ' + code); });
 }
-let shuttingDown = false;
 function onHelperExit(why) {
   helper = null;
-  if (shuttingDown) return;
   helperStatus = 'error';
-  log('WARN', 'Listener stopped (' + why + ')');
-  paintAll(); updatePanels();
-  const wait = Math.min(60e3, 2e3 * Math.pow(2, Math.min(helperRestarts++, 5)));
-  clearTimeout(helperTimer);
-  helperTimer = setTimeout(startHelper, wait);
+  log('WARN', 'mouse.exe stopped (' + why + ')');
+  changed();
+  if (Date.now() - helperStarted > 60e3) helperRestarts = 0;
+  helperTimer = setTimeout(startHelper, Math.min(60e3, 2e3 * 2 ** helperRestarts++));
 }
-function toHelper(cmd) { try { if (helper) helper.stdin.write(cmd + '\n'); } catch (e) { } }
+function searchAgain() {
+  searchingUntil = Date.now() + 2500;
+  if (helper) helper.stdin.write('rescan\n');
+  else { clearTimeout(helperTimer); helperRestarts = 0; startHelper(); }
+  paintAll(); setTimeout(paintAll, 2600);
+}
 
 function onHelperLine(line) {
-  let ev; try { ev = JSON.parse(line); } catch (e) { log('WARN', 'Listener said: ' + line.slice(0, 300)); return; }
-  const t = now();
+  let ev; try { ev = JSON.parse(line); } catch (e) { log('WARN', 'mouse.exe said: ' + line.slice(0, 300)); return; }
+  const t = Date.now();
   switch (ev.type) {
-    case 'log': log(String(ev.level || 'info').toUpperCase(), 'Listener: ' + ev.msg); break;
-    case 'ready': helperStatus = 'ok'; helperRestarts = 0; log('INFO', 'Listener running'); break;
+    case 'log': return log(ev.level.toUpperCase(), 'mouse.exe: ' + ev.msg);
+    case 'ready': helperStatus = 'ok'; log('INFO', 'Listening for mice'); break;
     case 'devices':
       log('INFO', 'Glorious mice found: ' + (ev.list.map(d => d.model + ' ' + d.conn + ' ' + d.pid).join(', ') || 'none'));
       mice.setGloriousDevices(ev.list, t);
       break;
     case 'report': {
-      const r = mice.gloriousReport(ev, t);
-      if (r && r.level != null) log('INFO', 'Battery ' + ev.model + ' (' + ev.conn + ', ' + ev.src + '): ' + r.level + (r.charging ? ' charging' : '') + ' [' + ev.hex + ']');
-      else if (r && r.profile != null) log('INFO', 'Profile switched on ' + ev.model + ' (' + ev.conn + ', ' + ev.src + '): ' + r.profile + ' [' + ev.hex + ']');
-      else if (rawLogged++ < 200) log('INFO', 'Message from ' + ev.model + ' (' + ev.conn + ', ' + ev.src + '): ' + ev.hex);
+      const r = mice.gloriousReport(ev, t), from = ev.model + ' (' + ev.conn + '): ', kind = ev.hex.slice(0, 4);
+      if (!r) {
+        if (!unknown.has(kind) && unknown.size < 50) { unknown.add(kind); log('INFO', 'Message from ' + from + ev.hex); }
+        return;
+      }
+      if (mice.dirty) log('INFO', r.level != null ? 'Battery ' + from + r.level + (r.charging ? ' charging' : '') : 'Profile switched on ' + from + r.profile);
       break;
     }
-        case 'bt': {
+    case 'bt':
       mice.setBluetooth(ev.list, t);
       if (ev.list.length) log('INFO', 'Bluetooth batteries: ' + ev.list.map(d => d.name + ' ' + d.level).join(', '));
       break;
-    }
-    default: log('INFO', 'Listener event: ' + line.slice(0, 300));
   }
-  saveSoon();
-  paintAll();
-  updatePanels();
+  if (mice.dirty) { mice.dirty = false; save(); }
+  changed();
 }
 
 // ---------------------------------------------------------------- Ajazz events
@@ -231,34 +210,25 @@ function onMessage(raw) {
   switch (m.event) {
     case 'willAppear': {
       if (m.action !== A_SETUP && m.action !== A_MOUSE) return;
-      const pos = realPosition(p.coordinates);
-      keys.set(m.context, { context: m.context, action: m.action, device: m.device, coords: p.coordinates, pos, settings: p.settings || {} });
-      log('INFO', 'Key added: ' + (m.action === A_SETUP ? 'setup' : 'mouse') + ' at column ' + pos.col + ', row ' + pos.row + ' (reported ' + JSON.stringify(p.coordinates) + ')');
-      relayout(); lastImage.delete(m.context); paintAll();
+      keys.set(m.context, { context: m.context, action: m.action, device: m.device, pos: realPosition(p.coordinates), settings: p.settings || {}, image: null });
+      relayout(); paintAll();
       break;
     }
     case 'willDisappear':
-      keys.delete(m.context); lastImage.delete(m.context); openPanels.delete(m.context);
+      keys.delete(m.context); openPanels.delete(m.context);
       relayout(); paintAll();
       break;
     case 'didReceiveSettings': {
       const k = keys.get(m.context);
-      if (k) { k.settings = p.settings || {}; log('INFO', 'Key settings: ' + JSON.stringify(k.settings)); relayout(); paintAll(); }
+      if (k) { k.settings = p.settings || {}; relayout(); changed(); }
       break;
     }
     case 'didReceiveGlobalSettings':
-      readGlobals(p.settings); log('INFO', 'Setup: ' + JSON.stringify(globals)); paintAll(); updatePanels();
+      readGlobals(p.settings); changed();
       break;
-    case 'keyDown': {
-      const k = keys.get(m.context);
-      if (!k) return;
-      if (k.action === A_SETUP) {
-        searchingUntil = now() + 2500; toHelper('rescan');
-        if (!helper) { clearTimeout(helperTimer); helperRestarts = 0; startHelper(); }
-        paintAll(); setTimeout(paintAll, 2600);
-      } else { refreshCore(); paintAll(); }
+    case 'keyDown':
+      if (m.action === A_SETUP) searchAgain();
       break;
-    }
     case 'propertyInspectorDidAppear':
       openPanels.set(m.context, m.action); updatePanels();
       break;
@@ -269,52 +239,31 @@ function onMessage(raw) {
       const k = keys.get(m.context);
       if (updater.onPanel(p.type)) break;
       if (p.type === 'hello') { openPanels.set(m.context, m.action); updatePanels(); }
-      else if (p.type === 'settings' && k) { k.settings = p.settings || {}; relayout(); paintAll(); }
-      else if (p.type === 'global') { readGlobals(p.settings); log('INFO', 'Setup: ' + JSON.stringify(globals)); paintAll(); updatePanels(); }
-      else if (p.type === 'rescan') { searchingUntil = now() + 2500; toHelper('rescan'); paintAll(); setTimeout(paintAll, 2600); }
+      else if (p.type === 'settings' && k) { k.settings = p.settings || {}; relayout(); changed(); }
+      else if (p.type === 'global') { readGlobals(p.settings); log('INFO', 'Setup: ' + JSON.stringify(globals)); changed(); }
+      else if (p.type === 'rescan') searchAgain();
       break;
     }
   }
 }
 
-function cleanupOldFiles() {
-  // The 0.1 probe build copied Glorious Core's code here for diagnosis; it is not needed any more.
-  for (const f of ['diag', 'runtime/hidprobe.ps1', 'static/setup-key.png', 'static/setup.png']) {
-    try { fs.rmSync(path.join(ROOT, f), { recursive: true, force: true }); } catch (e) { }
-  }
-}
-
 function main() {
   const a = parseArgs(process.argv.slice(2));
-  log('INFO', 'Starting Mouse Info ' + VERSION + '. Node ' + process.version + '. Folder ' + ROOT);
-  try { const info = JSON.parse(a.info || '{}'); log('INFO', 'Host ' + (info.application && info.application.version) + ', devices ' + JSON.stringify((info.devices || []).map(d => d.name + ' ' + JSON.stringify(d.size)))); } catch (e) { }
-  cleanupOldFiles();
+  let host = '?';
+  try { host = JSON.parse(a.info).application.version; } catch (e) { }
+  log('INFO', 'Starting Mouse Info ' + VERSION + '. Node ' + process.version + ', Ajazz software ' + host);
   ws = new WebSocket('ws://127.0.0.1:' + a.port);
   ws.on('open', () => {
     send({ event: a.registerEvent, uuid: a.pluginUUID });
     send({ event: 'getGlobalSettings', context: a.pluginUUID });
-    log('INFO', 'Registered with Stream Dock');
   });
   ws.on('message', onMessage);
-  ws.on('close', () => { log('INFO', 'Stream Dock closed the connection, exiting'); shutdown(); });
+  // mouse.exe stops by itself when this process is gone.
+  ws.on('close', () => { log('INFO', 'The Ajazz software closed the connection'); if (mice.list().length) save(); process.exit(0); });
   ws.on('error', e => log('ERROR', 'WebSocket: ' + e.message));
-  refreshCore();
   startHelper();
   updater.start();
-  setInterval(() => { if (refreshCore()) { paintAll(); updatePanels(); } }, 3000); // Glorious Core profile changes
-}
-
-function shutdown() {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  try { if (helper) { helper.stdin.end('quit\n'); } } catch (e) { }
-  try {
-    if (mice.dirty) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STATE_FILE, JSON.stringify(mice.toJSON())); }
-  } catch (e) { }
-  setTimeout(() => process.exit(0), 300);
 }
 
 process.on('uncaughtException', e => log('ERROR', 'Uncaught: ' + (e && e.stack || e)));
-process.on('SIGTERM', shutdown);
-if (require.main === module) main();
-module.exports = { onMessage, onHelperLine, imageFor, keys, mice };
+main();

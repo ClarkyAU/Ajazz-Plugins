@@ -86,6 +86,8 @@
   function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
   function toPlugin(payload) { send({ event: 'sendToPlugin', action: action, context: uuid, payload: payload }); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // Only when it is different: writing a list again would close it while it is open.
+  function html(id, text) { if ($(id).shown !== text) $(id).innerHTML = $(id).shown = text; }
   function save() { send({ event: 'setSettings', context: uuid, payload: settings }); toPlugin({ type: 'settings', settings: settings }); }
   function saveGlobals() { send({ event: 'setGlobalSettings', context: uuid, payload: globals }); toPlugin({ type: 'global', settings: globals }); }
   function readGlobals(g) { g = g || {}; globals = { source: g.source || 'auto', mouseId: g.mouseId || 'auto' }; }
@@ -117,8 +119,8 @@
         rows += '<tr><td>' + esc(x.name) + '</td><td class="r">' + (x.present ? esc(CONN[x.conn] || '') : 'not found') + '</td><td class="r">' + (x.level != null ? x.level + '%' : '–') + '</td></tr>';
       }
       if (globals.mouseId !== 'auto' && !list.some(function (x) { return x.id === globals.mouseId; })) opts += '<option value="' + esc(globals.mouseId) + '">(not found)</option>';
-      $('mouseId').innerHTML = opts; $('mouseId').value = globals.mouseId;
-      $('found').innerHTML = rows || '<tr><td>No mice found yet.</td></tr>';
+      html('mouseId', opts); $('mouseId').value = globals.mouseId;
+      html('found', rows || '<tr><td>No mice found yet.</td></tr>');
     } else {
       $('shows').value = settings.shows || 'auto';
       $('join').checked = settings.join !== false;
@@ -127,12 +129,12 @@
       var role = st && st.role;
       var hint = '';
       if ((settings.shows || 'auto') === 'auto') hint = role ? 'Automatic picked <b>' + NAMES[role] + '</b> from where this key is' + (st.groupSize > 1 ? ' in its group of ' + st.groupSize + ' joined keys (Battery, Connection, Profile in reading order).' : '.') : 'Automatic picks from where this key is.';
-      $('showsHint').innerHTML = hint;
+      html('showsHint', hint);
       $('row-low').classList.toggle('hidden', role !== 'battery');
       $('row-detail').classList.toggle('hidden', role !== 'profile');
       var p = st && st.profile, ph = '';
       if (role === 'profile') ph = p ? 'Showing ' + esc(p.name) + (p.dpi ? ' · ' + p.dpi + ' DPI' : '') + (p.polling ? ' · ' + p.polling + ' Hz' : '') + '. From Glorious Core, and from the mouse when you switch profiles.' : (st && !st.core ? 'Profiles come from Glorious Core, which was not found on this PC.' : 'No profile information for this mouse yet.');
-      $('profileHint').innerHTML = ph;
+      html('profileHint', ph);
     }
   }
   var updateRow = UpdateRow($('updateRow'), 'Mouse Info', toPlugin);
@@ -165,7 +167,6 @@
     };
   }
   window.connectElgatoStreamDeckSocket = connect;
-  window.connectSocket = connect;
 })();
 </script>
 </body>

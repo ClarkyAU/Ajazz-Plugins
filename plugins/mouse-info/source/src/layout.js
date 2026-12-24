@@ -15,7 +15,7 @@ const SHOWS = ['battery', 'connection', 'profile'];
 // keys: [{context, device, pos:{col,row,side}, settings}] all of the Mouse action.
 // Neighbouring keys (same device, both main keys or both side screen) join into a group unless a key
 // has "Join with neighbouring keys" off. Automatic picks from the key's place in its group.
-// Returns Map context -> {role, auto, group:[contexts]}
+// Returns Map context -> {role, group:[contexts]}
 function computeLayout(keys) {
   const out = new Map();
   const byDevice = new Map();
@@ -30,7 +30,7 @@ function computeLayout(keys) {
       g.sort((a, b) => a.pos.row - b.pos.row || a.pos.col - b.pos.col);
       g.forEach((k, i) => {
         const chosen = SHOWS.includes(k.settings.shows);
-        out.set(k.context, { role: chosen ? k.settings.shows : SHOWS[i % SHOWS.length], auto: !chosen, group: g.map(x => x.context) });
+        out.set(k.context, { role: chosen ? k.settings.shows : SHOWS[i % SHOWS.length], group: g.map(x => x.context) });
       });
     }
   }
@@ -54,4 +54,4 @@ function components(keys, same) {
   return groups;
 }
 
-module.exports = { realPosition, computeLayout, SHOWS };
+module.exports = { realPosition, computeLayout };

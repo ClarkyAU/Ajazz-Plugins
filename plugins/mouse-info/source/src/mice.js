@@ -1,4 +1,4 @@
-// Turns listener events into a list of mice with battery, connection and profile.
+// Turns what mouse.exe reports into a list of mice with battery, connection and profile.
 'use strict';
 
 const CONN_LABEL = { receiver: 'Wireless', cable: 'Cable', bluetooth: 'Bluetooth' };
@@ -11,7 +11,6 @@ const CORE_PRODUCT = { '821': 'ModelI2Wireless', '822': 'ModelO2Wireless', '824'
 //   06 F6 n               -> profile switch, n = 0-based (Model O 2 / D 2 / O 2 Mini)
 //   04 F1 n (n 1..3)      -> profile switch, n = 1-based (Model I 2, consumer channel)
 function parseGloriousReport(hex) {
-  if (typeof hex !== 'string' || hex.length < 6) return null;
   const b = Buffer.from(hex, 'hex');
   if (b[0] === 0x06 && b[1] === 0xfb && b.length >= 4 && b[2] <= 100) return { level: b[2], charging: b[3] !== 0 };
   if (b[0] === 0x06 && b[1] === 0xf6 && b[2] <= 7) return { profile: b[2] + 1 };
@@ -23,21 +22,21 @@ const BT_MOUSE_NAME = /mouse|mice|\bmx\b|model [oid]|viper|deathadder|basilisk|p
 
 class MiceState {
   constructor(saved) {
-    saved = saved || {};
     this.mice = new Map();
-    for (const [id, m] of Object.entries(saved.mice || {})) {
-      this.mice.set(id, Object.assign({ levelAt: m.updated || 0 }, m, { present: false, conns: [], charging: false }));
-    }
-    this.dirty = false;
+    for (const [id, m] of Object.entries((saved && saved.mice) || {})) this.mice.set(id, Object.assign({ levelAt: 0 }, m, { present: false, charging: false }));
+    this.dirty = false; // something to save has changed
   }
 
   _mouse(id, init) {
     let m = this.mice.get(id);
-    if (!m) { m = Object.assign({ id, level: null, levelAt: 0, charging: false, present: false, conns: [] }, init); this.mice.set(id, m); }
+    if (!m) { m = Object.assign({ id, level: null, levelAt: 0, charging: false, present: false }, init); this.mice.set(id, m); this.dirty = true; }
     return m;
   }
+  _glorious(fam, model) {
+    return this._mouse('glorious:' + fam, { source: 'glorious', name: 'Glorious ' + model, short: model, conn: null, coreProduct: CORE_PRODUCT[fam] });
+  }
 
-  // listener {type:'devices', list:[{pid, model, conn}]}
+  // mouse.exe: {type:'devices', list:[{pid, model, conn}]}
   setGloriousDevices(list, now) {
     const byId = new Map();
     for (const d of list || []) {
@@ -48,54 +47,51 @@ class MiceState {
       byId.get(id).conns.push(d.conn);
     }
     for (const m of this.mice.values()) {
-      if (m.source === 'glorious' && !byId.has(m.id) && m.present) { m.present = false; m.conns = []; m.charging = false; this.dirty = true; }
+      if (m.source === 'glorious' && !byId.has(m.id)) { m.present = false; m.charging = false; }
     }
     for (const [id, info] of byId) {
-      const m = this._mouse(id, { source: 'glorious' });
-      m.source = 'glorious'; m.short = info.model; m.name = 'Glorious ' + info.model; m.coreProduct = CORE_PRODUCT[info.fam];
-      m.present = true; m.conns = info.conns;
-      const conn = pickConn(info.conns);
+      const m = this._glorious(info.fam, info.model);
+      const conn = ['cable', 'receiver', 'bluetooth'].find(c => info.conns.includes(c)) || null;
       // On the cable the mouse charges but reports nothing at all (confirmed on a Model I 2, and it does
-      // not answer Glorious Core's battery request either), so charging is inferred.
-      if (conn === 'cable' && m.conn !== 'cable') { m.cableSince = now; m.charging = true; }
-      if (conn !== 'cable' && m.conn === 'cable') m.charging = false;
-      m.conn = conn;
-      this.dirty = true;
+      // not answer Glorious Core's battery request either), so charging is inferred. Nothing says since
+      // when after a restart: cableSince is not saved, so it is from now.
+      if (conn !== 'cable') { m.cableSince = 0; m.charging = false; }
+      else if (!m.cableSince) { m.cableSince = now; m.charging = true; }
+      if (m.conn !== conn) { m.conn = conn; this.dirty = true; }
+      m.present = true;
     }
   }
 
-  // listener {type:'report', pid, model, conn, hex}
+  // mouse.exe: {type:'report', pid, model, conn, hex}
   gloriousReport(ev, now) {
     const r = parseGloriousReport(ev.hex);
     if (!r) return null;
-    const fam = String(ev.pid).slice(0, 3).toUpperCase();
-    const m = this._mouse('glorious:' + fam, { source: 'glorious', name: 'Glorious ' + ev.model, short: ev.model, coreProduct: CORE_PRODUCT[fam] });
+    const m = this._glorious(ev.pid.slice(0, 3).toUpperCase(), ev.model);
     m.present = true;
     if (r.level != null) {
-      m.level = r.level; m.levelAt = now;
-      m.charging = r.charging || m.conn === 'cable';
+      const charging = r.charging || m.conn === 'cable';
+      if (m.level !== r.level || m.charging !== charging) this.dirty = true;
+      m.level = r.level; m.levelAt = now; m.charging = charging;
+    } else {
+      if (m.liveProfile !== r.profile) this.dirty = true;
+      m.liveProfile = r.profile; m.liveProfileAt = now;
     }
-    if (r.profile != null) { m.liveProfile = r.profile; m.liveProfileAt = now; }
-    this.dirty = true;
-    return Object.assign({ id: m.id }, r);
+    return r;
   }
 
-  // listener {type:'bt', list:[{id, name, level}]}
+  // mouse.exe: {type:'bt', list:[{id, name, level}]}
   setBluetooth(list, now) {
     const ids = new Set();
     for (const d of list || []) {
       if (!d || !d.id || typeof d.level !== 'number') continue;
       const id = 'bt:' + d.id;
       ids.add(id);
-      const m = this._mouse(id, { source: 'bluetooth' });
-      m.source = 'bluetooth'; m.name = d.name; m.short = d.name; m.conn = 'bluetooth'; m.conns = ['bluetooth'];
-      m.present = true; m.looksLikeMouse = BT_MOUSE_NAME.test(d.name || '');
-      if (m.level !== d.level) this.dirty = true;
-      m.level = Math.max(0, Math.min(100, d.level)); m.levelAt = now;
+      const m = this._mouse(id, { source: 'bluetooth', conn: 'bluetooth' });
+      const level = Math.max(0, Math.min(100, d.level));
+      if (m.level !== level || m.name !== d.name) this.dirty = true;
+      Object.assign(m, { name: d.name, short: d.name, looksLikeMouse: BT_MOUSE_NAME.test(d.name || ''), present: true, level, levelAt: now });
     }
-    for (const m of this.mice.values()) {
-      if (m.source === 'bluetooth' && !ids.has(m.id) && m.present) { m.present = false; m.conns = []; this.dirty = true; }
-    }
+    for (const m of this.mice.values()) if (m.source === 'bluetooth' && !ids.has(m.id)) m.present = false;
   }
 
   list() { return [...this.mice.values()]; }
@@ -118,9 +114,4 @@ class MiceState {
   }
 }
 
-function pickConn(conns) {
-  for (const c of ['cable', 'receiver', 'bluetooth']) if (conns.includes(c)) return c;
-  return conns[0] || null;
-}
-
-module.exports = { MiceState, parseGloriousReport, CONN_LABEL, CORE_PRODUCT, pickConn };
+module.exports = { MiceState, parseGloriousReport, CONN_LABEL };

@@ -4,13 +4,14 @@
   "name": "Mouse Info",
   "repoFolder": "mouse-info",
   "versionFile": "manifest.json",
-  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html", "runtime/listener.ps1"],
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe", "plugin/mouse.exe"],
   "keep": ["data", "plugin.log", "plugin.log.old"],
   "result": "update-result.json",
   "release": {
     "built": "build",
     "code": "plugin",
     "panel": "pi",
-    "testEnv": { "MOUSEINFO_FAKE_LISTENER": "$SOURCE/test/fake-listener.js" }
+    "testEnv": { "MOUSEINFO_FAKE_LISTENER": "$SOURCE/test/fake-listener.js" },
+    "old": { "files": ["plugin/update.ps1", "runtime/listener.ps1"] }
   }
 }
