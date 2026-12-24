@@ -1,8 +1,8 @@
 'use strict';
 // Shared updater: edit it in shared/updater and run `node shared/updater/sync.js`.
 //
-// Tests the Update button of this plugin on Windows: the real installer, the real update.ps1 and
-// the built plugin, against a local web server and a pretend plugins folder. The Stream Dock
+// Tests the Update button of this plugin on Windows: the real update.exe, the built plugin and the
+// newest published version, against a local web server and a pretend plugins folder. The Stream Dock
 // software and the installed plugins are not touched. Build the plugin first.
 //   node updater/update-test.js
 const fs = require('fs');
@@ -10,13 +10,14 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { spawn, spawnSync, execFile } = require('child_process');
+const { spawn, spawnSync, execFileSync } = require('child_process');
 const { WebSocketServer } = require('ws');
 const { Updater, isNewer, parseLatest } = require('./update');
 const { stage, versionOf, writeZip, walk } = require('./release');
 const config = require('./plugin.json');
 
 const ROOT = path.join(__dirname, '..');
+const SEED = config.patch && path.join(ROOT, config.release.testSeed); // a patch: the plugin from the Ajazz store
 const NODE = process.env.NODE20 || process.execPath;
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -41,11 +42,10 @@ async function main() {
     const f = path.join(pkg, config.folder, config.versionFile);
     fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), Version: version }, null, 2));
   };
-  const release = (label, version, { claim = version, installer } = {}) => {
+  const release = (label, version, { claim = version, change, old } = {}) => {
     const pkg = path.join(base, 'release-' + label);
-    stage(pkg);
-    setVersion(pkg, version);
-    if (installer) fs.writeFileSync(path.join(pkg, 'install.ps1'), installer);
+    setVersion(stage(pkg, { old }), version);
+    if (change) change(pkg);
     writeZip(pkg + '.zip', pkg, walk(pkg));
     const data = fs.readFileSync(pkg + '.zip');
     return { data, latest: { version: claim, sha256: crypto.createHash('sha256').update(data).digest('hex'), notes: 'Test notes' } };
@@ -57,15 +57,17 @@ async function main() {
   fs.cpSync(path.join(now, config.folder), used, { recursive: true });
   const left = [...config.keep.map((k) => (path.extname(k) ? k : k + '/saved.txt')), config.result];
   for (const f of left) { fs.mkdirSync(path.dirname(path.join(used, f)), { recursive: true }); fs.writeFileSync(path.join(used, f), 'test'); }
-  stage(clean, used);
+  stage(clean, { built: used });
   check(walk(clean).join() === walk(now).join() && !left.some((f) => fs.existsSync(path.join(now, config.folder, f))), 'a release never contains logs or saved files');
-  const code = `${config.folder}\\${config.release.code}`;
   const sets = {
     good: release('good', '9.0.0'),
     damaged: release('damaged', '9.0.0'),
     wrong: release('wrong', '8.0.0', { claim: '9.0.0' }),
-    broken: release('broken', '9.0.0', { installer: `param([string]$PluginsDir,[switch]$NoRestart)\r\nRemove-Item -LiteralPath (Join-Path $PluginsDir '${code}') -Recurse -Force\r\nWrite-Host 'disk full'\r\nexit 1\r\n` }),
+    incomplete: release('incomplete', '9.0.0', { change: (pkg) => fs.rmSync(path.join(pkg, config.folder, config.release.code, 'index.js')) }),
+    other: release('other', '9.0.0', { change: (pkg) => fs.writeFileSync(path.join(pkg, 'plugin.json'), JSON.stringify({ ...config, folder: 'com.someone.other.sdPlugin' })) }),
     same: { data: Buffer.alloc(0), latest: { version: CURRENT, sha256: 'a'.repeat(64) } },
+    now: release('now', CURRENT, { old: config.release.old }), // as it is published
+    plain: release('plain', CURRENT),
   };
   sets.damaged.data = Buffer.concat([sets.damaged.data.subarray(0, -9), Buffer.alloc(9)]);
   const asked = [];
@@ -79,21 +81,33 @@ async function main() {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = (set) => `http://127.0.0.1:${server.address().port}/${set}/`;
 
-  const run = (script, dir, ...args) => new Promise((done) => execFile(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(now, script), '-PluginsDir', path.dirname(dir), '-NoRestart', ...args], { windowsHide: true }, (err, out) => done({ ok: !err, out })));
   // The plugin's own saved files, one of them deeper than the 260 characters Windows normally allows.
   const long = (p) => '\\\\?\\' + p;
-  const saved = (dir) => config.keep.map((k) => (path.extname(k) ? path.join(dir, k) : path.join(dir, k, 'a'.repeat(120), 'b'.repeat(120), 'saved.txt')));
-  const before = new Map(); // folder -> files that were there before this plugin was installed
-  const install = async (label) => {
+  const saved = (dir) => config.keep.map((k) => (path.extname(k) ? path.join(dir, k) : path.join(dir, k, ...(dir.includes('pc-older') ? [] : ['a'.repeat(120), 'b'.repeat(120)]), 'saved.txt')));
+  // update.exe by itself: how a patch gets onto the plugin from the store, and how an update that was cut off is done again.
+  const updateExe = (dir, set, version, exe = path.join(now, config.folder, config.release.code, 'update.exe')) => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'PluginUpdate-'));
+    fs.copyFileSync(exe, path.join(work, 'update.exe'));
+    fs.writeFileSync(path.join(work, 'update.zip'), sets[set].data);
+    fs.writeFileSync(path.join(work, 'job.json'), JSON.stringify({ folder: config.folder, result: config.result, version, pluginsDir: path.dirname(dir), noRestart: true }));
+    const did = ['check', 'install'].map((step) => spawnSync(path.join(work, 'update.exe'), [step]).status).join();
+    fs.rmSync(work, { recursive: true, force: true });
+    return did;
+  };
+  const install = async (label, from = path.join(now, config.folder)) => {
     const dir = path.join(base, 'pc-' + label, 'StreamDock', 'plugins', config.folder);
     fs.mkdirSync(path.dirname(dir), { recursive: true });
-    if (config.release.testSeed) { fs.cpSync(path.join(ROOT, config.release.testSeed), dir, { recursive: true }); before.set(dir, walk(dir)); }
-    const r = await run('install.ps1', dir);
-    if (!r.ok || versionOf(dir) !== CURRENT) throw new Error('the installer failed: ' + r.out);
+    if (typeof from === 'function') from(dir);
+    else if (!SEED) fs.cpSync(from, dir, { recursive: true });
+    else {
+      fs.cpSync(SEED, dir, { recursive: true });
+      if (updateExe(dir, 'plain', CURRENT) !== '0,0') throw new Error('the patch did not install');
+      fs.rmSync(path.join(dir, config.result));
+    }
     for (const f of saved(dir)) { fs.mkdirSync(long(path.dirname(f)), { recursive: true }); fs.writeFileSync(long(f), 'mine'); }
     return dir;
   };
-  const kept = (dir) => saved(dir).filter((f) => { try { return fs.readFileSync(long(f), 'utf8') !== 'mine'; } catch (_) { return true; } });
+  const kept = (dir) => saved(dir).filter((f) => { try { return !/^mine$|^mine.*\n$/s.test(fs.readFileSync(long(f), 'utf8')); } catch (_) { return true; } }); // (a log may go on)
   const version = (dir) => { try { return versionOf(dir); } catch (_) { return null; } };
   const result = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, config.result), 'utf8')); } catch (_) { return null; } };
   const wait = async (dir) => { for (let i = 0; i < 200 && !result(dir); i++) await sleep(250); await sleep(300); return result(dir); };
@@ -103,7 +117,6 @@ async function main() {
   const jobs = [
     async () => {
       const dir = await install('good'), u = make(dir, url('good')), seen = [];
-      check(alone(dir), 'install.ps1 installs this version');
       u.on('change', () => seen.push(u.status));
       await u.check();
       check(u.view().available === '9.0.0' && u.view().notes === 'Test notes' && intact(dir), 'a newer version is offered, and the check installs nothing');
@@ -112,12 +125,9 @@ async function main() {
       check(r && r.ok && version(dir) === '9.0.0' && seen.includes('downloading') && seen.includes('installing'), 'the update installs', JSON.stringify([r, u.view()]));
       check(!kept(dir).length, `your files are kept (${config.keep.join(', ')})`, 'lost: ' + kept(dir).join());
       check(alone(dir), 'nothing else is left in the plugins folder', fs.readdirSync(path.dirname(dir)).join());
-      const gone = config.release.installer ? await run('uninstall.ps1', dir) : await run('install.ps1', dir, '-Mode', 'uninstall');
-      if (before.has(dir)) {
-        const was = path.join(ROOT, config.release.testSeed);
-        const changed = before.get(dir).filter((f) => !fs.existsSync(path.join(dir, f)) || !fs.readFileSync(path.join(dir, f)).equals(fs.readFileSync(path.join(was, f))));
-        check(gone.ok && !changed.length && walk(dir).length === before.get(dir).length, 'uninstall puts the original plugin back exactly', changed.join() + ' | ' + walk(dir).join());
-      } else check(gone.ok && !fs.existsSync(dir), 'uninstall removes the plugin', gone.out);
+      const next = make(dir, url('good'));
+      next.readResult(); await sleep(1000); next.tidy();
+      check(r && /PluginUpdate-/.test(r.work) && !fs.existsSync(r.work), 'the temporary folder is deleted afterwards', r && r.work);
     },
     async () => {
       const dir = await install('stopped');
@@ -127,10 +137,11 @@ async function main() {
     },
     async () => {
       const dir = await install('refused');
-      for (const [set, why, what] of [['damaged', /checksum/, 'a damaged download'], ['wrong', /not a complete version 9\.0\.0/, 'a zip holding another version']]) {
+      for (const [set, why, what] of [['damaged', /checksum/, 'a damaged download'], ['wrong', /not a complete version 9\.0\.0/, 'a zip holding another version'],
+        ['incomplete', /not a complete version 9\.0\.0/, 'a zip with a file missing'], ['other', /another plugin/, 'a zip holding another plugin']]) {
         const u = make(dir, url(set));
         await u.check(); await u.install();
-        check(why.test(u.view().error) && intact(dir), what + ' is refused and changes nothing', u.view().error);
+        check(why.test(u.view().error) && intact(dir) && !u.work, what + ' is refused and changes nothing', u.view().error);
       }
       const u = make(dir, url('same'));
       await u.check(); await u.install();
@@ -140,25 +151,60 @@ async function main() {
       check(off.view().status === 'idle' && off.view().error === 'could not reach GitHub' && /nothing is published/.test(none.view().error), 'being offline, or nothing published yet, is reported and harmless', off.view().error + ' | ' + none.view().error);
     },
     async () => {
-      const dir = await install('broken'), u = make(dir, url('broken'));
-      await u.check(); await u.install();
-      const r = await wait(dir);
-      check(r && !r.ok && /disk full/.test(r.message) && intact(dir), 'when the installer fails, the old version is put back', JSON.stringify([r, kept(dir)]));
-      const again = make(dir, url('broken')); again.readResult();
-      check(/disk full/.test(again.view().lastFailure), 'the old version then says why the update failed');
+      // An update that was cut off between its two renames, for example by a power cut.
+      const cut = await install('cut-off');
+      fs.renameSync(cut, cut + '.old'); fs.mkdirSync(cut + '.new');
+      const did = updateExe(cut, 'good', '9.0.0', path.join(cut + '.old', config.release.code, 'update.exe'));
+      check(did === '0,0' && version(cut) === '9.0.0' && !kept(cut).length && alone(cut), 'after an install that was cut off half way, the next one still finds your files', fs.readdirSync(path.dirname(cut)).join());
+      check(updateExe(cut, 'now', CURRENT) === '0,0' && version(cut) === CURRENT && !kept(cut).length, 'update.exe installs the zip as it is published');
     },
     async () => {
       const dir = await install('locked'), u = make(dir, url('good'));
       // A file another program keeps open without sharing it.
       const target = path.join(dir, config.release.code, 'index.js');
-      const holder = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', `$f=[IO.File]::Open('${target}','Open','Read','Read'); 'open'; Start-Sleep 60`], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      const holder = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', "$f=[IO.File]::Open($env:HELD,'Open','Read','Read'); 'open'; Start-Sleep 60"], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, HELD: target } });
       await new Promise((r) => holder.stdout.once('data', r));
       await u.check(); await u.install();
       const r = await wait(dir);
       holder.kill();
       check(r && !r.ok && intact(dir) && alone(dir), 'a file in use leaves the old version whole', JSON.stringify([r, version(dir), kept(dir)]));
+      const again = make(dir, url('good')); again.readResult();
+      check(/still in use/.test(again.view().lastFailure), 'the old version then says why the update failed', again.view().lastFailure);
+      check(u.status === 'installing' && u.stillHere() === 'idle' && /still in use/.test(u.view().lastFailure) && !u.view().error, 'so does a plugin that was never stopped', JSON.stringify(u.view()));
+      check(again.stillHere() === 'idle' && !again.view().error, '(and that does nothing when no update is running)');
     },
-    async () => plugin(await install('panel'), url('good'), { version, wait, base }),
+    async () => plugin(await install('panel'), url('good'), '9.0.0', { version, wait, base }),
+    async () => {
+      // The newest version that was published before this one updates itself to the version that was just built.
+      const older = fs.readdirSync(path.join(ROOT, '..', 'releases')).map((f) => (f.startsWith(config.id + '-') && /-(\d+\.\d+\.\d+)\.zip$/.exec(f) || [])[1])
+        .filter((v) => v && isNewer(CURRENT, v)).sort((a, b) => (isNewer(a, b) ? -1 : 1))[0];
+      if (!older) return console.log('  --   no older version to update from yet');
+      const zip = path.join(ROOT, '..', 'releases', `${config.id}-${older}.zip`);
+      let un = path.join(base, 'older');
+      execFileSync(POWERSHELL, ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${un}'`]);
+      if (!fs.existsSync(path.join(un, config.folder))) un = path.join(un, fs.readdirSync(un)[0]); // some have everything in one folder
+      const dir = await install('older', !SEED ? path.join(un, config.folder) : (to) => {
+        fs.cpSync(SEED, to, { recursive: true });
+        execFileSync(POWERSHELL, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(un, 'install.ps1'), '-PluginsDir', path.dirname(to), '-NoRestart']);
+      });
+      await plugin(dir, url('now'), CURRENT, { version, wait, base, from: older });
+      check(!kept(dir).length && alone(dir), `and your files are kept coming from ${older}`, 'lost: ' + kept(dir).join() + ' ' + fs.readdirSync(path.dirname(dir)).join());
+    },
+    async () => {
+      if (!SEED) return;
+      const dir = await install('patch'), added = (f) => f.startsWith(config.release.code + '/');
+      const wrong = (a, b) => walk(a).filter((f) => !added(f) && !config.patch.changes.some((c) => new RegExp('^' + c.file.replace(/[.]/g, '\\.').replace('*', '[^/]+') + '$').test(f)) && !(fs.existsSync(path.join(b, f)) && fs.readFileSync(path.join(a, f)).equals(fs.readFileSync(path.join(b, f)))));
+      check(!wrong(dir, SEED).length && !wrong(SEED, dir).length, 'the patch leaves the other files of the store plugin alone', [...wrong(dir, SEED), ...wrong(SEED, dir)].join());
+      const differ = Object.entries(config.release.testPatched || {}).filter(([f, want]) => !fs.readFileSync(path.join(dir, f)).equals(fs.readFileSync(path.join(ROOT, want))));
+      check(!differ.length, 'and changes its files exactly as before', differ.join());
+      const texts = () => walk(dir).filter((f) => !added(f)).map((f) => fs.readFileSync(path.join(dir, f), 'latin1')).join('\0'), once = texts();
+      check(updateExe(dir, 'plain', CURRENT) === '0,0' && texts() === once, 'installing it twice adds it once');
+      const other = path.join(base, 'pc-changed', config.folder), manifest = path.join(other, 'manifest.json');
+      fs.cpSync(SEED, other, { recursive: true });
+      fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('"CodePath"', '"CodePathNew"'));
+      const before = walk(other).join() + fs.readFileSync(manifest);
+      check(updateExe(other, 'plain', CURRENT) === '0,1' && walk(other).join() + fs.readFileSync(manifest) === before, 'a store plugin the patch does not know is left as it is');
+    },
   ];
   await Promise.all(jobs.map((j) => j().catch((e) => check(false, 'a test stopped', e.stack))));
   server.close();
@@ -167,8 +213,9 @@ async function main() {
   process.exit(failures ? 1 : 0);
 }
 
-// The built plugin itself: its settings panel asks for a check and then for the update.
-async function plugin(dir, url, { version, wait, base }) {
+// A plugin itself: its settings panel asks for a check and then for the update.
+async function plugin(dir, url, newer, { version, wait, base, from }) {
+  const who = from ? `version ${from}: ` : '';
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise((r) => wss.on('listening', r));
   const states = [];
@@ -178,26 +225,26 @@ async function plugin(dir, url, { version, wait, base }) {
     if (m.event === 'getGlobalSettings') sock.send(JSON.stringify({ event: 'didReceiveGlobalSettings', payload: { settings: {} } }));
     if (m.event === 'sendToPropertyInspector' && m.payload && m.payload.update) states.push(m.payload.update);
   })));
-  const fill = (v) => v.replace(/\$NODE/g, NODE.replace(/\\/g, '/')).replace(/\$SOURCE/g, ROOT.replace(/\\/g, '/')).replace(/\$TEMP/g, base.replace(/\\/g, '/'));
+  const fill = (v) => v.replace(/\$NODE/g, NODE.replace(/\\/g, '/')).replace(/\$SOURCE/g, ROOT.replace(/\\/g, '/')).replace(/\$TEMP/g, base.replace(/\\/g, '/')).replace(/\$URL/g, url);
   const env = { ...process.env, AJAZZ_UPDATE_TEST_URL: url };
-  for (const [k, v] of Object.entries(config.release.testEnv || {})) env[k] = fill(v); // no real devices or accounts
+  for (const [k, v] of Object.entries({ ...config.release.testEnv, ...(from && config.release.old && config.release.old.testEnv) })) env[k] = fill(v); // no real devices or accounts
   const info = JSON.stringify({ application: { version: '3.10.200' }, plugin: {}, devices: [{ id: 'D', name: 'AKP153E', size: { columns: 6, rows: 3 } }] });
   const child = spawn(NODE, [path.join(dir, config.release.code, 'index.js'), '-port', String(wss.address().port), '-pluginUUID', 'U', '-registerEvent', 'registerPlugin', '-info', info], { env, cwd: base, windowsHide: true, stdio: 'ignore' });
   const sock = await Promise.race([connected, sleep(15000)]);
-  if (!sock) { child.kill(); return check(false, 'the built plugin starts'); }
+  if (!sock) { child.kill(); return check(false, who + 'the plugin starts'); }
   const action = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).Actions[0].UUID;
   const send = (event, payload) => sock.send(JSON.stringify({ event, action, context: 'K', device: 'D', payload }));
   const until = async (fn) => { for (let i = 0; i < 80; i++) { const s = states.find(fn); if (s) return s; await sleep(100); } return null; };
   send('willAppear', { settings: {}, coordinates: { column: 0, row: 0 }, isInMultiAction: false, controller: 'Keypad' });
   await sleep(300);
-  send('sendToPlugin', { type: 'hello' });
+  send('sendToPlugin', { type: config.release.testHello || 'hello' });
   const first = await until((s) => s.current);
-  check(first && first.current === version(dir), 'the settings panel shows the version', JSON.stringify(first));
+  check(first && first.current === version(dir), who + 'the settings panel shows the version', JSON.stringify(first));
   send('sendToPlugin', { type: 'checkUpdate' });
-  check(await until((s) => s.available === '9.0.0' && s.status === 'idle'), 'the panel button finds the new version', JSON.stringify(states.slice(-1)));
+  check(await until((s) => s.available === newer && s.status === 'idle'), who + 'the panel button finds the new version', JSON.stringify(states.slice(-1)));
   send('sendToPlugin', { type: 'installUpdate' });
   const r = await wait(dir);
-  check(r && r.ok && version(dir) === '9.0.0' && states.some((s) => s.status === 'installing'), 'the panel button installs it', JSON.stringify([r, states.slice(-1)]));
+  check(r && r.ok && version(dir) === newer && states.some((s) => s.status === 'installing'), who + 'the panel button installs it', JSON.stringify([r, states.slice(-1)]));
   sock.close(); wss.close();
   await Promise.race([new Promise((done) => child.on('exit', done)), sleep(3000)]);
   child.kill();

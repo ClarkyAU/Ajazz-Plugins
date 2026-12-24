@@ -15,6 +15,5 @@ require('esbuild').buildSync({
 fs.copyFileSync(path.join(root, 'src', 'panel.js'), path.join(out, 'patch', 'panel.js'));
 // manifest.json holds the store plugin's version, so the patch's own is here.
 fs.writeFileSync(path.join(out, 'patch', 'version.json'), JSON.stringify({ Version: version }) + '\n');
-for (const f of fs.readdirSync(path.join(root, 'plugin-files'))) fs.copyFileSync(path.join(root, 'plugin-files', f), path.join(out, f));
 require('../updater/release').addUpdater(out);
 console.log(`Built the Soundpad patch ${version}`);

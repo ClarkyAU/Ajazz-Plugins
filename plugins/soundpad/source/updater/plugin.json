@@ -4,15 +4,33 @@
   "name": "Soundpad patch",
   "repoFolder": "soundpad",
   "versionFile": "patch/version.json",
-  "needs": ["patch/index.js", "patch/update.ps1", "patch/panel.js", "patch/update-row.js"],
-  "keep": ["patch/patch.log"],
+  "needs": ["patch/version.json", "patch/index.js", "patch/panel.js", "patch/update-row.js", "patch/update.exe"],
+  "keep": ["patch/patch.log", "patch/patch.log.old"],
   "result": "patch/update-result.json",
+  "patch": {
+    "plugin": "Soundpad plugin",
+    "own": ["patch", "manifest.original.json", "README-PATCH.txt", "restore-original.bat"],
+    "changes": [
+      {
+        "file": "manifest.json",
+        "after": "\"CodePath\": \"SoundpadPlugin.exe\",",
+        "add": "\n  \"CodePathWin\": \"patch/index.js\",\n  \"Nodejs\": {\n    \"Version\": \"20\"\n  },",
+        "not": "\"CodePathWin\""
+      },
+      {
+        "file": "PropertyInspector/*/index.html",
+        "before": "</body>",
+        "add": "<script src=\"../../patch/update-row.js\"></script><script src=\"../../patch/panel.js\"></script>\n"
+      }
+    ]
+  },
   "release": {
     "built": "dist",
     "code": "patch",
     "panel": "patch",
-    "installer": "installer",
     "testSeed": "test/fixtures/store-plugin",
-    "testEnv": { "SP_PATCH_EXE": "$NODE", "SP_PATCH_EXE_ARGS": "[\"$SOURCE/test/tools/fake-exe.js\"]" }
+    "testPatched": { "manifest.json": "test/fixtures/manifest.patched-hw.json" },
+    "testEnv": { "SP_PATCH_EXE": "$NODE", "SP_PATCH_EXE_ARGS": "[\"$SOURCE/test/tools/fake-exe.js\"]" },
+    "old": { "files": ["patch/update.ps1"], "scripts": "installer" }
   }
 }

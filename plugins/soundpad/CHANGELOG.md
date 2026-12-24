@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 - 24 Dec 2026
+- Installs, updates and removes without PowerShell, with the same small program (`update.exe`) as the author's other plugins.
+- The patch is added to a copy of the Soundpad plugin's folder, which then takes the place of the old one. If anything goes wrong halfway, the plugin is as it was.
+- If an update fails while the plugin keeps running, the settings panel gives the reason instead of "the installer did not start".
+- Removed: `restore-original.bat`, `README-PATCH.txt` and the scripts. The Ajazz Plugin Store installs the patch, also after a store update of the Soundpad plugin, and takes it out again.
+
 ## 1.1.0 - 24 Dec 2026
 - New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.
 - The installer adds the Version row to the end of the store plugin's settings panels. Uninstalling takes it out again and leaves the panels exactly as they were.

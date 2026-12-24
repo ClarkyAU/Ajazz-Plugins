@@ -43,9 +43,9 @@ try {
     Write-Host "Adding the patch to $dest"
     New-Item -ItemType Directory -Force -Path (Join-Path $dest 'patch') | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $src 'patch') -File | Copy-Item -Destination (Join-Path $dest 'patch') -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination (Join-Path $dest 'patch') -Force   # for restore-original.bat
-    foreach ($f in @('README-PATCH.txt', 'restore-original.bat')) {
-        if (Test-Path -LiteralPath (Join-Path $src $f)) { Copy-Item -LiteralPath (Join-Path $src $f) -Destination (Join-Path $dest $f) -Force }
+    # From earlier versions: the Ajazz Plugin Store and the Update button do this now.
+    foreach ($f in @('patch\uninstall.ps1', 'README-PATCH.txt', 'restore-original.bat')) {
+        if (Test-Path -LiteralPath (Join-Path $dest $f)) { Remove-Item -LiteralPath (Join-Path $dest $f) -Force }
     }
 
     if ($patched) {
