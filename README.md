@@ -18,7 +18,7 @@ Click a plugin's name for its keys, settings and what it needs.
 
 ## Plugin store
 
-The easiest way to get them: **[download the Ajazz Plugin Store](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/store/AjazzPluginStore.exe)** and open it. It shows all the plugins and installs, updates and removes them with one click.
+The easiest way to get them: **[download the Ajazz Plugin Store](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/store/AjazzPluginStore.exe)** and open it. It shows all the plugins and installs, updates and removes them for you. In its settings you can add other repos with plugins.
 
 ![The Ajazz Plugin Store](store/window.png)
 

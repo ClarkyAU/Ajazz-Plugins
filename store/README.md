@@ -4,10 +4,37 @@ A small Windows program that installs, updates and removes the plugins in this r
 
 ![The store](window.png)
 
-- Everything it shows comes from this repo each time it opens: the list, the versions and the downloads. A new plugin or version shows up without a new download of the store.
+- Everything it shows comes from GitHub each time it opens: the list, the versions and the downloads. A new plugin or version shows up without a new download of the store.
+- Click a plugin for what is new, its settings page on GitHub and Remove.
 - Each download's checksum is compared with the plugin's `latest.json` before anything is installed.
 - It runs the plugin's own installer, so saved files are kept the same way. The Ajazz software closes once and opens again, however many plugins you pick.
 - What it did in its last run is in `%TEMP%\AjazzPluginStore.log`.
+
+## Settings
+
+| Setting | What it does |
+|---|---|
+| Repos | Where plugins come from. `ClarkyAU/Ajazz-Plugins` is the default: it can be turned off, not removed. |
+| Open the Ajazz software again | Off: it stays closed after installing. |
+| Plugins folder | Only needed if the Ajazz software keeps its plugins somewhere else. |
+| Bigger tiles | Larger pictures in the list. |
+
+They are kept in `%APPDATA%\AjazzPluginStore\settings.json`.
+
+### Other repos
+
+Add one as `owner/name` or with its GitHub address (`https://github.com/owner/name/tree/branch` for a branch). **Plugins are programs that run on your PC, and the store can't tell whether they are safe. Only add repos from people you trust.**
+
+If two repos offer the same plugin, the one higher in the list is used, so another repo can't replace a plugin of this one while this one is on.
+
+To make your own repo work with the store, it needs the same folders as this one:
+
+```
+store/catalog.json                       the list, see below
+store/icons/<id>.png                     a picture per plugin
+plugins/<id>/latest.json                 {"version": "1.0.0", "sha256": "<of the zip>", "notes": "<what is new>"}
+plugins/<id>/releases/<zip>-<version>.zip
+```
 
 ## The Windows warning
 
