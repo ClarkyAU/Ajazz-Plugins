@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 1.2.0 - 2026-12-24
+
+- Much lighter: reading iCUE no longer uses PowerShell, and the memory that grew for as long as the Ajazz software was open is fixed.
+- Reading the icon near the clock used to search the whole taskbar every second, which leaked memory in the plugin and in Explorer. The icon is now found once and only its own text is read.
+- `icue.exe`, a small program that is part of the plugin, replaces the PowerShell helper. On the author's PC it uses 5 MB instead of 157 MB, and about a twentieth of the processor time.
+- Keys, the settings panel and the saved readings are only updated when something changed. An open list in the settings panel no longer closes by itself.
+- Everything is checked less often while none of the plugin's keys are on the deck.
+- The three questions that wake the receiver up no longer wait half a second each for a reply that was already there.
+- While iCUE is closed, the Setup key no longer switches between "Starting" and "Turn on iCUE SDK".
+- Removed: `install.bat`, `uninstall.bat` and the PowerShell scripts. The Ajazz Plugin Store and the Update button install the plugin.
+- The log is shorter and at most half as large. 42 tests, run side by side.
+
 ## 1.1.0 - 2026-12-24
 
 - New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.

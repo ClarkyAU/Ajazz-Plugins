@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "sha256": "0e9a41ecea411f8ab6e7603077fbc806868c39d6d26e03ca01051d2e7c603224",
-  "notes": "New Update button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong."
+  "version": "1.2.0",
+  "sha256": "ca31362d409f5ef930aa0bbe178c5c78bb6235d75f1e05af7dc3183e9d65e590",
+  "notes": "Much lighter: reading iCUE no longer uses PowerShell, and the memory that grew for as long as the Ajazz software was open is fixed."
 }

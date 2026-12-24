@@ -82,6 +82,8 @@
   function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
   function toPlugin(payload) { send({ event: 'sendToPlugin', action: action, context: uuid, payload: payload }); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  // Lists and tables are only written when they are different, so that an open list stays open.
+  function html(id, text) { var e = $(id); if (e.shown !== text) e.innerHTML = e.shown = text; }
   function save() { send({ event: 'setSettings', context: uuid, payload: settings }); toPlugin({ type: 'settings', settings: settings }); }
   function saveGlobals() { send({ event: 'setGlobalSettings', context: uuid, payload: globals }); toPlugin({ type: 'global', settings: globals }); }
   function readGlobals(g) { g = g || {}; globals = { device: g.device || 'auto', setupSeen: true, poll: [5, 10, 30, 60].indexOf(g.poll) >= 0 ? g.poll : 10 }; }
@@ -103,9 +105,8 @@
       dot.style.background = st.status === 'ok' ? 'var(--good)' : (st.status === 'nodevice' || st.status === 'connecting' ? 'var(--warn)' : 'var(--bad)');
     }
     if (isSetup) {
-      $('device').innerHTML = deviceOptions({ value: 'auto', label: 'Automatic' });
-      var known = st && st.devices.some(function (d) { return d.id === globals.device; });
-      if (globals.device !== 'auto' && !known) $('device').innerHTML += '<option value="' + esc(globals.device) + '">(not found)</option>';
+      var known = globals.device === 'auto' || (st && st.devices.some(function (d) { return d.id === globals.device; }));
+      html('device', deviceOptions({ value: 'auto', label: 'Automatic' }) + (known ? '' : '<option value="' + esc(globals.device) + '">(not found)</option>'));
       $('device').value = globals.device;
       $('poll').value = String(globals.poll);
       $('receiverHint').textContent = !st ? '' : (st.receiver && st.receiver.ok ? 'Charging and a finer battery level are read from the headset\u2019s USB receiver (' + st.receiver.pid + '). Each check makes iCUE write a line in its own log; that is harmless.' : 'The receiver is not answering (' + (st.receiver ? st.receiver.note : 'waiting') + '). Charging is then only guessed from iCUE: it stops reporting a battery level while the headset charges.');
@@ -114,17 +115,17 @@
         var d = list[i];
         rows += '<tr><td>' + esc(d.name) + '</td><td class="r">' + esc(KINDS[d.kind] || 'Device') + '</td><td class="r">' + (d.present ? (d.battery != null ? d.battery + '%' : 'no battery') : 'not found') + '</td></tr>';
       }
-      $('found').innerHTML = rows || '<tr><td>Nothing found yet.</td></tr>';
+      html('found', rows || '<tr><td>Nothing found yet.</td></tr>');
       $('icueVersion').textContent = st && st.icue ? 'iCUE ' + st.icue : '';
     } else {
       $('shows').value = settings.shows || 'auto';
       $('join').checked = settings.join !== false;
-      $('keyDevice').innerHTML = deviceOptions({ value: 'default', label: 'Default device' });
+      html('keyDevice', deviceOptions({ value: 'default', label: 'Default device' }));
       $('keyDevice').value = settings.device || 'default';
       $('low').value = settings.low || '20';
       var role = st && st.role, hint = '';
       if ((settings.shows || 'auto') === 'auto') hint = role ? 'Automatic picked <b>' + NAMES[role] + '</b> from where this key is' + (st.groupSize > 1 ? ' in its group of ' + st.groupSize + ' joined keys.' : '.') : 'Automatic picks from where this key is.';
-      $('showsHint').innerHTML = hint;
+      html('showsHint', hint);
       var shownRole = (settings.shows && settings.shows !== 'auto') ? settings.shows : role;
       $('row-low').classList.toggle('hidden', shownRole !== 'battery');
       $('lowHint').classList.toggle('hidden', shownRole !== 'battery');

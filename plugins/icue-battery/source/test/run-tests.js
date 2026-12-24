@@ -1,5 +1,5 @@
 'use strict';
-// node test/run-tests.js   (set NODE20=/path/to/node20 to run the plugin on Node 20)
+// node test/run-tests.js tests the built plugin (npm run build) with a pretended icue.exe. Set NODE20=<node.exe> to run it on Node 20.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -12,16 +12,18 @@ fs.mkdirSync(OUT, { recursive: true });
 let passed = 0, failed = 0;
 const problems = [];
 
-const HS80 = (props) => ({ id: 'HS80ID', model: 'HS80 MAX WIRELESS', kind: 8, supported: [1, 2, 3, 4, 5, 9],
-  props: Object.assign({ battery: 47, mic: true }, props || {}) });
-const MOUSE = (battery) => ({ id: 'M1', model: 'M75 AIR WIRELESS', kind: 2, supported: [1, 9], props: { battery: battery == null ? 80 : battery } });
-const state = (session, devices, hid, tray) => ({ type: 'state', session, icue: '5.52.93', sdk: '4.0.84', tray: tray || [], devices: devices || [], hid: hid || { ok: false, pid: '', note: 'receiver not found', t: Math.floor(Date.now() / 1000) } });
-const now = () => Math.floor(Date.now() / 1000);
-const RX = (battery, charging, age) => ({ ok: true, battery, charging, t: now() - (age || 0), pid: '0a97', note: 'ok' });
-const noBattery = (b) => { const d = HS80({ battery: b }); delete d.props.battery; d.supported = [1, 2, 3, 4, 5]; return d; };
+const HS80 = (props) => ({ id: 'HS80ID', model: 'HS80 MAX WIRELESS', kind: 8, props: Object.assign({ battery: 47, mic: true }, props || {}) });
+const MOUSE = (battery) => ({ id: 'M1', model: 'M75 AIR WIRELESS', kind: 2, props: { battery: battery == null ? 80 : battery } });
+const state = (session, devices, hid, tray) => ({ type: 'state', session, icue: '5.52.93', tray: tray || [], devices: devices || [], hid: hid || { ok: false, pid: '', note: 'receiver not found' } });
+const RX = (battery, charging) => ({ ok: true, battery, charging, pid: '0a97', note: 'ok' });
+const noBattery = (b) => { const d = HS80({ battery: b }); delete d.props.battery; return d; };
 const texts = (svg) => textElements(svg).map((t) => t.content);
 
-async function scenario(name, fn) {
+// The scenarios each have their own plugin and host, so several run side by side.
+const queue = [];
+const scenario = (name, fn) => queue.push([name, fn]);
+async function runNext() { for (let s; (s = queue.shift()); ) await run(...s); }
+async function run(name, fn) {
   try {
     await fn();
     passed++;
@@ -39,9 +41,9 @@ function checkAll(h, label) {
 
 (async () => {
   console.log('iCUE Battery tests on Node ' + process.version);
-  const previews = [];
+  const previews = {};
 
-  await scenario('no Setup key yet: every key says "Add the Setup key"', async () => {
+  scenario('no Setup key yet: every key says "Add the Setup key"', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]) });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -49,20 +51,21 @@ function checkAll(h, label) {
     checkAll(h, 'nosetup'); await h.stop();
   });
 
-  await scenario('Setup key: first appearance saves setupSeen, press is logged, shows Connected + device', async () => {
+  scenario('Setup key: first appearance saves setupSeen, press is logged, shows Connected + device', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]) });
     h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }]);
     await h.settle(700);
     h.press('s', 'setup');
     await h.settle(400);
     assert.strictEqual(h.host.globals.setupSeen, true, 'setupSeen not saved');
-    assert.ok(/Setup key pressed/.test(h.log()), 'press not logged');
+    assert.ok(/command: rescan/.test(h.log()), 'press searches again');
+    assert.deepStrictEqual(texts(h.svg('s')).slice(0, 1), ['Connected']);
     assert.ok(texts(h.svg('s')).includes('Connected'), 'setup key should say Connected: ' + texts(h.svg('s')));
     assert.ok(texts(h.svg('s')).includes('HS80 MAX'), 'setup key should name the device');
     checkAll(h, 'setup'); await h.stop();
   });
 
-  await scenario('iCUE SDK off: Setup key says Turn on iCUE SDK, other keys say Finish the Setup key', async () => {
+  scenario('iCUE SDK off: Setup key says Turn on iCUE SDK, other keys say Finish the Setup key', async () => {
     const h = await H.start({ helperState: state(4, []), globals: { setupSeen: true } });
     h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }, { ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -73,7 +76,7 @@ function checkAll(h, label) {
     checkAll(h, 'sdkoff'); await h.stop();
   });
 
-  await scenario('connected, headset off: Setup key says No device', async () => {
+  scenario('connected, headset off: Setup key says No device', async () => {
     const h = await H.start({ helperState: state(6, []), globals: { setupSeen: true } });
     h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }]);
     await h.settle(700);
@@ -81,7 +84,7 @@ function checkAll(h, label) {
     checkAll(h, 'nodevice'); await h.stop();
   });
 
-  await scenario('joined group fills Battery, Mic, Connection in reading order', async () => {
+  scenario('joined group fills Battery, Mic, Connection in reading order', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     const order = [[0, 0], [1, 0], [2, 0], [0, 1]];
     h.appear(order.map((p, i) => ({ ctx: 'k' + i, col: p[0], row: p[1] })));
@@ -92,21 +95,21 @@ function checkAll(h, label) {
     assert.deepStrictEqual(t[2], ['ON', 'Connected']);
     assert.strictEqual(t[3].length, 0, 'fourth key stays empty');
     checkAll(h, 'group');
-    previews.push(['Joined group of keys (reading order)', order.map((p, i) => ({ col: p[0], row: p[1], svg: h.svg('k' + i) }))]);
+    previews.group = ['Joined group of keys (reading order)', order.map((p, i) => ({ col: p[0], row: p[1], svg: h.svg('k' + i) }))];
     await h.stop();
   });
 
-  await scenario('hardware-order positions are converted (reported {2,0} is real column 4, row 2)', async () => {
+  scenario('hardware-order positions are converted (reported {2,0} is real column 4, row 2)', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 4, row: 2 }, { ctx: 'b', col: 3, row: 2 }]);
     await h.settle(800);
     assert.ok(texts(h.svg('b')).includes('47'));
     assert.deepStrictEqual(texts(h.svg('a')), ['ON', 'Mic']);
-    assert.ok(/at column 4, row 2 \(reported \{"column":2,"row":0\}\)/.test(h.log()), 'log: ' + h.log().split('\n').filter((l) => /Key added/.test(l)).join(' | '));
+    assert.deepStrictEqual(H.reported(4, 2), { column: 2, row: 0 });
     checkAll(h, 'coords'); await h.stop();
   });
 
-  await scenario('battery levels: colours, bar, 100 fits, low warning flashes', async () => {
+  scenario('battery levels: colours, bar, 100 fits, low warning flashes', async () => {
     const levels = [100, 47, 15, 5, 0];
     const shots = [];
     for (const lv of levels) {
@@ -121,15 +124,15 @@ function checkAll(h, label) {
       shots.push({ col: levels.indexOf(lv) % 5, row: Math.floor(levels.indexOf(lv) / 5), svg: first });
       checkAll(h, 'level' + lv); await h.stop();
     }
-    previews.push(['Battery key at 100, 47, 15 (low), 5, 0', shots]);
+    previews.levels = ['Battery key at 100, 47, 15 (low), 5, 0', shots];
   });
 
-  await scenario('charging: battery reading disappears for 3 s -> "Charging", bolt, bar animates, last level kept', async () => {
+  scenario('charging: battery reading disappears for 3 s -> "Charging", bolt, bar animates, last level kept', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 46 })]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
     assert.ok(!texts(h.svg('a')).includes('Charging'));
-    const noBattery = HS80({ battery: 46 }); delete noBattery.props.battery; noBattery.supported = [1, 2, 3, 4, 5];
+    const noBattery = HS80({ battery: 46 }); delete noBattery.props.battery;
     h.setState(state(6, [noBattery]));
     await h.settle(1500);
     assert.ok(!texts(h.svg('a')).includes('Charging'), 'a short gap must not count as charging');
@@ -148,22 +151,22 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('receiver says charging: key says Charging at once with the receiver\'s level (iCUE gives none)', async () => {
-    const h = await H.start({ helperState: state(6, [noBattery()], RX(45.6, true)), globals: { setupSeen: true } });
+  scenario('receiver says charging: key says Charging at once with the receiver\'s level (iCUE gives none)', async () => {
+    const h = await H.start({ helperState: state(6, [noBattery()], RX(46, true)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
     const t = texts(h.svg('a'));
     assert.ok(t.includes('Charging') && t.includes('46'), t.join('|'));
-    h.setState(state(6, [HS80({ battery: 62 })], RX(62.2, true)));
+    h.setState(state(6, [HS80({ battery: 62 })], RX(62, true)));
     await h.settle(700);
     assert.ok(texts(h.svg('a')).includes('62') && texts(h.svg('a')).includes('Charging'), 'level follows the receiver while charging');
-    h.setState(state(6, [HS80({ battery: 63 })], RX(63.0, false)));
+    h.setState(state(6, [HS80({ battery: 63 })], RX(63, false)));
     await h.settle(700);
     assert.ok(!texts(h.svg('a')).includes('Charging') && texts(h.svg('a')).includes('63'), 'unplugged');
     checkAll(h, 'rx-charging'); await h.stop();
   });
 
-  await scenario('receiver says not charging even though the level is missing: not "Charging"', async () => {
+  scenario('receiver says not charging even though the level is missing: not "Charging"', async () => {
     const h = await H.start({ helperState: state(6, [noBattery()], RX(80, false)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(4500);
@@ -172,8 +175,8 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('headset switched off (receiver there, headset not answering, no battery value): not "Charging"', async () => {
-    const off = { ok: false, battery: 0, charging: false, t: now(), pid: '0a97', note: 'headset not answering (asleep or off)' };
+  scenario('headset switched off (receiver there, headset not answering, no battery value): not "Charging"', async () => {
+    const off = { ok: false, pid: '0a97', note: 'headset not answering (asleep or off)' };
     const h = await H.start({ helperState: state(6, [HS80({ battery: 46 })], RX(46, false)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -183,27 +186,27 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('iCUE says the headset is disconnected: greyed "Not found", never "Charging"', async () => {
+  scenario('iCUE says the headset is disconnected: greyed "Not found", never "Charging"', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 46 })], RX(46, false)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
     const gone = noBattery(); gone.connected = false;
-    h.setState(state(6, [gone], { ok: false, pid: '', note: 'receiver not found', t: now() }));
+    h.setState(state(6, [gone], { ok: false, pid: '', note: 'receiver not found' }));
     await h.settle(4500);
     const t = texts(h.svg('a'));
     assert.ok(!t.includes('Charging') && t.includes('46'), 'disconnected keeps the last level, not charging: ' + t.join('|'));
     await h.stop();
   });
 
-  await scenario('headset off right after start, before the receiver has reported: not "Charging"', async () => {
-    const h = await H.start({ helperState: state(6, [noBattery()], { ok: false, pid: '', note: 'waiting' }), globals: { setupSeen: true } });
+  scenario('headset off right after start, before the receiver has reported: not "Charging"', async () => {
+    const h = await H.start({ helperState: state(6, [noBattery()], { ok: false, pid: '', note: 'starting' }), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(4500);
     assert.ok(!texts(h.svg('a')).includes('Charging'), texts(h.svg('a')).join('|'));
     await h.stop();
   });
 
-  await scenario('iCUE said "disconnected" but a battery reading is back (no "connected" event came): shown normally', async () => {
+  scenario('iCUE said "disconnected" but a battery reading is back (no "connected" event came): shown normally', async () => {
     const h = await H.start({ helperState: state(6, [Object.assign(HS80({ battery: 80 }), { connected: false })], RX(80, false)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
@@ -212,7 +215,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('iCUE tray text says Charging: key says Charging at once, even though the receiver still says on battery', async () => {
+  scenario('iCUE tray text says Charging: key says Charging at once, even though the receiver still says on battery', async () => {
     const h = await H.start({ helperState: state(6, [noBattery(80)], RX(80, false), ['HS80 MAX WIRELESS Battery Status Charging']), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
@@ -224,7 +227,7 @@ function checkAll(h, label) {
     checkAll(h, 'tray-charging'); await h.stop();
   });
 
-  await scenario('iCUE tray text says High/Medium/Low: not Charging, even if the receiver is still behind', async () => {
+  scenario('iCUE tray text says High/Medium/Low: not Charging, even if the receiver is still behind', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 80 })], RX(80, true), ['HS80 MAX WIRELESS Battery Status High']), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
@@ -233,7 +236,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('tray text disappears and iCUE has no battery value: headset off, greyed "Not found" after a few seconds, never Charging', async () => {
+  scenario('tray text disappears and iCUE has no battery value: headset off, greyed "Not found" after a few seconds, never Charging', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 80 })], RX(80, false), ['HS80 MAX WIRELESS Battery Status High']), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
@@ -249,7 +252,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('charging: tray text present while iCUE has no battery value is NOT treated as off', async () => {
+  scenario('charging: tray text present while iCUE has no battery value is NOT treated as off', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 80 })], RX(80, false), ['HS80 MAX WIRELESS Battery Status High']), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
@@ -259,7 +262,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('tray text for a different device is ignored', async () => {
+  scenario('tray text for a different device is ignored', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 80 })], RX(80, false), ['M75 AIR WIRELESS Battery Status Charging']), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(900);
@@ -267,17 +270,17 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('stale receiver data (headset just switched off, helper slow to report): not "Charging"', async () => {
-    const h = await H.start({ helperState: state(6, [HS80({ battery: 46 })], RX(46, false, 500)), globals: { setupSeen: true } });
+  scenario('headset just switched off, the receiver has not noticed yet: not "Charging"', async () => {
+    const h = await H.start({ helperState: state(6, [HS80({ battery: 46 })], RX(46, false)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
-    h.setState(state(6, [noBattery()], RX(46, false, 500)));
+    h.setState(state(6, [noBattery()], RX(46, false)));
     await h.settle(4200);
-    assert.ok(!texts(h.svg('a')).includes('Charging'), 'stale is not charging: ' + texts(h.svg('a')).join('|'));
+    assert.ok(!texts(h.svg('a')).includes('Charging'), 'that is not charging: ' + texts(h.svg('a')).join('|'));
     await h.stop();
   });
 
-  await scenario('check interval is sent to the helper, default 10 s, changeable from the Setup key panel', async () => {
+  scenario('check interval is sent to the helper, default 10 s, changeable from the Setup key panel', async () => {
     const h = await H.start({ helperState: state(6, [HS80()], RX(47, false)), globals: { setupSeen: true } });
     h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }]);
     await h.settle(700);
@@ -292,7 +295,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('charging while already low does not flash red', async () => {
+  scenario('charging while already low does not flash red', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 8 })]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -307,15 +310,15 @@ function checkAll(h, label) {
     checkAll(h, 'chargelow'); await h.stop();
   });
 
-  await scenario('a device that never reports a battery is not called charging', async () => {
-    const h = await H.start({ helperState: state(6, [{ id: 'KB', model: 'K70', kind: 1, supported: [1, 7], props: {} }]), globals: { setupSeen: true } });
+  scenario('a device that never reports a battery is not called charging', async () => {
+    const h = await H.start({ helperState: state(6, [{ id: 'KB', model: 'K70', kind: 1, props: {} }]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0, settings: { device: 'KB' } }]);
     await h.settle(4500);
     assert.ok(!texts(h.svg('a')).includes('Charging'), texts(h.svg('a')).join('|'));
     await h.stop();
   });
 
-  await scenario('low warning can be switched off per key', async () => {
+  scenario('low warning can be switched off per key', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ battery: 5 })]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0, settings: { low: 'off' } }]);
     await h.settle(700);
@@ -325,7 +328,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('headset turned off: last reading stays, greyed, "Not found"', async () => {
+  scenario('headset turned off: last reading stays, greyed, "Not found"', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -337,7 +340,7 @@ function checkAll(h, label) {
     checkAll(h, 'off'); await h.stop();
   });
 
-  await scenario('remembered reading from the last run is shown while the headset is off', async () => {
+  scenario('remembered reading from the last run is shown while the headset is off', async () => {
     const h = await H.start({ helperState: state(6, []), globals: { setupSeen: true },
       lastKnown: [{ id: 'HS80ID', model: 'HS80 MAX WIRELESS', kind: 8, props: { battery: 62, mic: true } }] });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
@@ -346,7 +349,7 @@ function checkAll(h, label) {
     checkAll(h, 'lastknown'); await h.stop();
   });
 
-  await scenario('Join off makes a key stand alone; side screen never joins the main keys', async () => {
+  scenario('Join off makes a key stand alone; side screen never joins the main keys', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }, { ctx: 'b', col: 1, row: 0, settings: { join: false } }, { ctx: 'c', col: 4, row: 0 }, { ctx: 'd', col: 5, row: 0 }, { ctx: 'e', col: 5, row: 1 }]);
     await h.settle(900);
@@ -358,7 +361,7 @@ function checkAll(h, label) {
     checkAll(h, 'join'); await h.stop();
   });
 
-  await scenario('"Shows" and "Device" per key override Automatic', async () => {
+  scenario('"Shows" and "Device" per key override Automatic', async () => {
     const h = await H.start({ helperState: state(6, [HS80(), MOUSE(80)]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0, settings: { shows: 'connection' } }, { ctx: 'b', col: 2, row: 2, settings: { device: 'M1' } }]);
     await h.settle(800);
@@ -370,7 +373,7 @@ function checkAll(h, label) {
     checkAll(h, 'override'); await h.stop();
   });
 
-  await scenario('a device without a mic (a mouse) only offers Battery then Connection in a group', async () => {
+  scenario('a device without a mic (a mouse) only offers Battery then Connection in a group', async () => {
     const h = await H.start({ helperState: state(6, [MOUSE(80)]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }, { ctx: 'b', col: 1, row: 0 }, { ctx: 'c', col: 2, row: 0 }]);
     await h.settle(800);
@@ -380,7 +383,7 @@ function checkAll(h, label) {
     checkAll(h, 'mouse'); await h.stop();
   });
 
-  await scenario('muted mic reads MUTED in red and fits the key', async () => {
+  scenario('muted mic reads MUTED in red and fits the key', async () => {
     const h = await H.start({ helperState: state(6, [HS80({ mic: false })]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0, settings: { shows: 'mic' } }]);
     await h.settle(700);
@@ -388,7 +391,7 @@ function checkAll(h, label) {
     checkAll(h, 'muted'); await h.stop();
   });
 
-  await scenario('property inspector gets state and can change settings', async () => {
+  scenario('property inspector gets state and can change settings', async () => {
     const h = await H.start({ helperState: state(6, [HS80(), MOUSE(80)]), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -397,7 +400,7 @@ function checkAll(h, label) {
     await h.settle(400);
     const st = h.host.pi.slice(-1)[0].payload;
     assert.strictEqual(st.type, 'state'); assert.strictEqual(st.status, 'ok'); assert.strictEqual(st.role, 'battery');
-    assert.ok(st.devices.length === 2 && st.roles.indexOf('mic') >= 0);
+    assert.strictEqual(st.devices.length, 2);
     h.send({ event: 'sendToPlugin', action: A, context: 'a', payload: { type: 'settings', settings: { shows: 'mic' } } });
     await h.settle(400);
     assert.deepStrictEqual(texts(h.svg('a')), ['ON', 'Mic']);
@@ -408,17 +411,17 @@ function checkAll(h, label) {
     checkAll(h, 'pi'); await h.stop();
   });
 
-  await scenario('plugin runs on Node 20, logs the device properties, exits when the host closes', async () => {
+  scenario('plugin runs on Node 20, logs the device, exits when the host closes', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
     await h.settle(500);
-    assert.ok(h.log().includes('Starting iCUE Battery ' + require('../manifest.json').Version + '. Node v20') || process.version.indexOf('v20') !== 0, 'log: ' + h.log().split('\n')[0]);
-    assert.ok(/Device HS80 MAX WIRELESS \(type 8\): iCUE offers properties \[1,2,3,4,5,9\]/.test(h.log()), 'device line missing');
+    assert.ok(h.log().includes('Starting iCUE Battery ' + require('../package.json').version + '. Node v20') || process.version.indexOf('v20') !== 0, 'log: ' + h.log().split('\n')[0]);
+    assert.ok(/Found HS80 MAX WIRELESS \(type 8\)/.test(h.log()), 'device line missing');
     await h.stop();
     assert.ok(h.host.exited, 'plugin should exit after the host closes');
     assert.strictEqual(h.stderr(), '', 'stderr: ' + h.stderr());
   });
 
-  await scenario('Setup key appears before the saved settings arrive: the saved device and interval are kept', async () => {
+  scenario('Setup key appears before the saved settings arrive: the saved device and interval are kept', async () => {
     const h = await H.start({ helperState: state(6, [HS80(), MOUSE(80)]), globals: { device: 'M1', poll: 60, setupSeen: true }, globalsDelay: 300, appearFirst: [{ ctx: 's', action: 'setup', col: 4, row: 2 }] });
     await h.settle(1200);
     assert.strictEqual(h.host.globals.device, 'M1');
@@ -426,7 +429,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('saved settings never arrive: defaults are used but not saved', async () => {
+  scenario('saved settings never arrive: defaults are used but not saved', async () => {
     const h = await H.start({ helperState: state(6, [HS80()]), globals: { device: 'M1', poll: 60 }, globalsDelay: 60000, appearFirst: [{ ctx: 's', action: 'setup', col: 4, row: 2 }, { ctx: 'a', col: 0, row: 0 }] });
     await h.settle(3300);
     assert.ok(texts(h.svg('a')).includes('47'), 'keys are drawn');
@@ -434,12 +437,12 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('helper cannot be started at all: Setup key says so and it is tried again', async () => {
-    const h = await H.start({ helperCmd: { cmd: path.join(OUT, 'does-not-exist.exe'), args: [] }, globals: { setupSeen: true } });
+  scenario('helper cannot be started at all: Setup key says so and it is tried again', async () => {
+    const h = await H.start({ helperCmd: [path.join(OUT, 'does-not-exist.exe'), []], globals: { setupSeen: true } });
     h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }]);
     await h.settle(2800);
     assert.deepStrictEqual(texts(h.svg('s')), ['Helper', 'stopped']);
-    const starts = () => (h.log().match(/Starting helper/g) || []).length;
+    const starts = () => (h.log().match(/icue.exe stopped/g) || []).length;
     assert.ok(starts() >= 2, 'retried by itself');
     const before = starts();
     h.press('s', 'setup');
@@ -448,7 +451,7 @@ function checkAll(h, label) {
     await h.stop();
   });
 
-  await scenario('receiver answers but the charge state is unclear: "Charging" stays until iCUE has a battery value', async () => {
+  scenario('receiver answers but the charge state is unclear: "Charging" stays until iCUE has a battery value', async () => {
     const h = await H.start({ helperState: state(6, [noBattery()], RX(50, true)), globals: { setupSeen: true } });
     h.appear([{ ctx: 'a', col: 0, row: 0 }]);
     await h.settle(700);
@@ -461,7 +464,64 @@ function checkAll(h, label) {
     await h.stop();
   });
 
+  scenario('nothing changed: no new pictures, no news for the panel, nothing written', async () => {
+    const h = await H.start({ helperState: state(6, [HS80()], RX(47, false)), globals: { setupSeen: true } });
+    h.appear([{ ctx: 'a', col: 0, row: 0 }, { ctx: 's', action: 'setup', col: 4, row: 2 }]);
+    h.send({ event: 'sendToPlugin', action: 'com.clarkyau.icuebattery.setup', context: 's', payload: { type: 'hello' } });
+    await h.settle(900);
+    const file = path.join(h.pluginDir, 'data', 'last.json'), before = [h.host.history.length, h.host.pi.length, fs.statSync(file).mtimeMs, h.log().length];
+    assert.ok(h.host.pi.length > 0, 'the panel was told');
+    for (const battery of [47.1, 47.2]) { h.setState({ ...state(6, [HS80()], RX(47, false)), extra: battery }); await h.settle(1800); } // icue.exe writes, but says the same
+    assert.deepStrictEqual([h.host.history.length, h.host.pi.length, fs.statSync(file).mtimeMs, h.log().length], before);
+    await h.stop();
+  });
+
+  scenario('icue.exe is told whether anyone is looking', async () => {
+    const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true } });
+    const told = () => (h.log().match(/command: seen \d/g) || []).map((m) => m.slice(-1)).join('');
+    h.appear([{ ctx: 'a', col: 0, row: 0 }]);
+    await h.settle(500);
+    h.disappear('a');
+    await h.settle(400);
+    assert.strictEqual(told(), '10');
+    h.appear([{ ctx: 'a', col: 0, row: 0 }]);
+    await h.settle(400);
+    assert.strictEqual(told(), '101');
+    assert.ok(texts(h.svg('a')).includes('47'));
+    await h.stop();
+  });
+
+  scenario('a battery value that comes or goes has the receiver asked at once', async () => {
+    const h = await H.start({ helperState: state(6, [HS80()], RX(47, false)), globals: { setupSeen: true } });
+    const asked = () => (h.log().match(/command: now/g) || []).length;
+    await h.settle(500);
+    const before = asked();
+    h.setState(state(6, [noBattery()], RX(47, false)));
+    await h.settle(400);
+    assert.strictEqual(asked(), before + 1);
+    h.setState(state(6, [noBattery()], RX(48, true)));
+    await h.settle(400);
+    assert.strictEqual(asked(), before + 1, 'only when it changes');
+    await h.stop();
+  });
+
+  scenario('icue.exe stops: started again, and told the settings again', async () => {
+    const h = await H.start({ helperState: state(6, [HS80()]), globals: { setupSeen: true, poll: 30 } });
+    h.appear([{ ctx: 's', action: 'setup', col: 4, row: 2 }]);
+    await h.settle(500);
+    h.setState({ quit: true });
+    await h.settle(500);
+    assert.deepStrictEqual(texts(h.svg('s')), ['Helper', 'stopped']);
+    h.setState(state(6, [HS80()]));
+    await h.settle(2400);
+    assert.ok(texts(h.svg('s')).includes('Connected'));
+    assert.strictEqual((h.log().match(/command: poll 30/g) || []).length, 2);
+    assert.strictEqual((h.log().match(/command: seen 1/g) || []).length, 2);
+    await h.stop();
+  });
+
   // ---- whole-deck previews ----
+  scenario('pictures of a whole deck', async () => {
   const full = await H.start({ helperState: state(6, [HS80(), MOUSE(80)]), globals: { setupSeen: true } });
   const deck = [];
   deck.push({ ctx: 's', action: 'setup', col: 4, row: 2 });
@@ -479,7 +539,9 @@ function checkAll(h, label) {
   checkAll(full, 'deck-off');
   deckPng(shot(), 'Headset switched off: last readings kept, greyed', path.join(OUT, 'deck-headset-off.png'));
   await full.stop();
+  });
 
+  scenario('pictures of a deck that is not set up', async () => {
   const nosetup = await H.start({ helperState: state(4, []) });
   nosetup.appear([{ ctx: 'a', col: 0, row: 0 }]);
   await nosetup.settle(700);
@@ -492,8 +554,10 @@ function checkAll(h, label) {
   checkAll(fin, 'notice');
   deckPng(notice, 'Not set up yet: Add / Finish the Setup key, and the Setup key', path.join(OUT, 'deck-setup-states.png'));
   await fin.stop();
+  });
 
-  previews.forEach((p, i) => deckPng(p[1].filter((k) => k.svg), p[0], path.join(OUT, 'deck-' + ['group', 'levels'][i] + '.png')));
+  await Promise.all(Array.from({ length: 10 }, runNext));
+  for (const name in previews) deckPng(previews[name][1].filter((k) => k.svg), previews[name][0], path.join(OUT, 'deck-' + name + '.png'));
 
   // charging animation frames (drawn straight from the renderer)
   const R = require('../src/plugin/render');

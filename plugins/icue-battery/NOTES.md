@@ -12,10 +12,7 @@ using iCUE's tray icon text (see "Best signal" below).
   `HS80 MAX WIRELESS Battery Status High|Medium|Low|Charging` (with line breaks). It changes the instant the cable goes in/out. While it changes, the text
   can briefly hold BOTH states ("... Status High HS80 MAX WIRELESS Battery Status Charging"): take the text after the LAST "Battery Status".
   When the headset is switched OFF the text disappears completely (empty list). (BarRaider's Stream Deck plugin reads the same icon; it needs iCUE in English.)
-- Read with Windows UI Automation from PowerShell 5.1 (`runtime/Tray.cs`, compiled separately in helper.ps1 with `Add-Type -AssemblyName UIAutomationClient,
-  UIAutomationTypes, WindowsBase`; walks the Shell_TrayWnd / overflow windows every second; exposes `Tray.Json()` that Helper.cs reads by reflection and adds
-  to every state message as `"tray":[...]`). **Clean tray text before putting it in JSON (it has line breaks): one bad line made the plugin ignore all
-  state and show "not connected".** If Tray.cs fails to compile the helper just logs a warning and the receiver path remains.
+- Read with Windows UI Automation. **Walking the taskbar every second leaks** (measured 24 Dec 2026: 700 walks = +20 MB in the reader and +29 MB in explorer.exe, and 26 ms of processor time per second). Since 1.2.0 the icon is found once and then only its own name is read; it is searched again when it is gone. **Clean tray text before putting it in JSON (it has line breaks).**
 - Plugin logic: tray "Charging" => charging; tray High/Medium/Low => not charging (beats the receiver); tray text gone + iCUE battery value missing for 3 s
   (and the tray text had been seen before) => headset off => grey "Not found". No tray text ever seen (option off) => receiver/SDK paths below.
 - The user did NOT want the plugin to read iCUE's log file ("use the SDK"), but accepted the tray icon.
@@ -60,12 +57,12 @@ using iCUE's tray icon text (see "Best signal" below).
 - Charging source order: iCUE tray text > fresh receiver data > fallback guess (iCUE battery missing for 3 s). The guess is used ONLY on a PC with no
   receiver at all. A slow, stale or "not answering" receiver means unknown/off, never "charging".
 - SDK says disconnected, or tray text gone, with no battery reading -> "Not found", greyed, last reading kept (data/last.json).
-- Node can't call a DLL, so a PowerShell 5.1 helper (runtime/helper.ps1 + Helper.cs + Tray.cs, cached DLL, C# 5 only) wraps the SDK, HID and tray reads.
-- The helper logs every iCUE SDK event ("iCUE event N") and tray text changes ("Tray battery text now") for diagnosis; harmless.
+- Node can't call a DLL, so `icue.exe` (helper/icue.cs, C# 5) does the SDK, HID and tray reads. Until 1.2.0 that was PowerShell, which needed 157 MB and grew by about 1 MB a minute.
+- With no key on the open page everything is checked less often (1.2.0, the owner agreed).
 - Not built: press-to-toggle mic, time-left estimate, a Setup-key hint when the tray gauge setting is off (worth adding).
 
 ## Dev notes
-- `npm run build` (rebuild before tests: they run build/), `node test/run-tests.js` (36 scenarios, ~3 min, run in background), `tools/check-cs.ps1` (C# 5 check; for Tray.cs run with `-Path runtime/Tray.cs` and ignore the missing-UIAutomation-type errors on Linux).
+- `npm run build` (rebuild before tests: they run build/), `node test/run-tests.js` (42 scenarios, side by side, 20 s). Building needs Windows since 1.2.0.
 - **Run the tests on Node 20** (the default `node` was 22 once and two timing tests failed there).
 - Lesson: when editing several files in one python snippet, don't reuse a variable across files.
 - Lesson: when something "can't be done", look at what iCUE/other tools do (their logs, tray icon, GitHub projects) and read the vendor's full docs before saying so. The user pushed back, and was right. The user's own hint ("iCUE updates its tray icon") was the answer.
@@ -76,4 +73,4 @@ using iCUE's tray icon text (see "Best signal" below).
 
 ## Updates from GitHub (1.1.0)
 - Owner asked for the same Update button as Now Playing and TrueNAS in every plugin (2026-12-24). The code is shared by seven plugins: change it in `shared/updater/` and run `node shared/updater/sync.js`. Never edit the copies in `source/updater/`. This plugin's own part is `source/updater/plugin.json`.
-- Installed copies read `latest.json` from the main branch, so merging a new one is what publishes it. `npm run release` writes it together with both zips.
+- Installed copies read `latest.json` from the main branch, so pushing a new one to `main` is what publishes it. `npm run release` writes it together with both zips.

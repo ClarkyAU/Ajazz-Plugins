@@ -1,436 +1,273 @@
 'use strict';
+// iCUE Battery: battery, microphone and connection of Corsair wireless devices on the Ajazz Stream Dock.
 const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
 const log = require('./log');
 const { realPosition, groupKeys } = require('./layout');
 const render = require('./render');
-const { kindName } = require('./icons');
-const helperHost = require('./helperHost');
 const { Updater } = require('../../updater/update');
 
-const PLUGIN_ID = 'com.clarkyau.icuebattery';
-const ACTION_HEADSET = PLUGIN_ID + '.headset';
-const ACTION_SETUP = PLUGIN_ID + '.setup';
-const VERSION = '1.1.0';
+const VERSION = require('../../package.json').version;
+const HEADSET = 8;             // CorsairDeviceType
+const CONNECTED = 6;           // CorsairSessionState
+const WAIT = 3000;             // how long a value must be gone before that means something
+const ID = 'com.clarkyau.icuebattery';
+const A_SETUP = ID + '.setup';
 
-// ---- start-up arguments ---------------------------------------------------------------------
-const argv = process.argv.slice(2);
-function arg(name) { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; }
-const port = arg('-port');
+function arg(name) { const i = process.argv.indexOf(name); return i < 0 ? undefined : process.argv[i + 1]; }
 const pluginUUID = arg('-pluginUUID');
-const registerEvent = arg('-registerEvent');
-let hostInfo = {};
-try { hostInfo = JSON.parse(arg('-info') || '{}'); } catch (e) { /* ignore */ }
-
-log.info('Starting iCUE Battery ' + VERSION + '. Node ' + process.version + '. Folder ' + log.dir);
-log.info('Host ' + ((hostInfo.application && hostInfo.application.version) || '?') + ', devices ' +
-  JSON.stringify((hostInfo.devices || []).map((d) => d.name + ' ' + JSON.stringify(d.size))));
+let ws = null;
+function send(msg) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)); }
 
 // ---- state ----------------------------------------------------------------------------------
 const keys = new Map();        // context -> key
-let globals = { device: 'auto', setupSeen: false, poll: 10 };
-let globalsLoaded = false;   // known, or given up waiting: keys may be drawn
-let globalsReceived = false; // really received: only then may we save, or defaults would replace the user's choices
-const hs = { session: 0, icue: '', sdk: '', hid: null, hidSeen: 0, devices: [], helperRunning: false, gotState: false, since: Date.now() };
-const loggedDevices = new Map();
-const batteryShown = new Map(); // device id -> did iCUE report a battery value last time
-const lastCharging = { known: false }; // the receiver's last definite answer, used while it answers but the charge state is unclear
-const missingSince = new Map(); // device id -> when its battery reading disappeared (the headset does this while charging)
-const CHARGING_AFTER_MS = 3000;
-let tick = 0;
-const lastKnown = new Map();   // device id -> { id, model, kind, props }
-let blink = false;
+const panels = new Map();      // context of an open settings panel -> what it was last told
 let groups = new Map();
-let ws = null;
-const updater = new Updater({ config: require('../../updater/plugin.json'), current: VERSION, pluginDir: log.dir, scriptDir: __dirname, log: (m) => log.info('Update: ' + m) });
-updater.on('change', () => keys.forEach(pushState));
+let globals = { device: 'auto', setupSeen: false, poll: 10 };
+let globalsLoaded = false;     // known, or given up waiting: keys may be drawn
+let globalsReceived = false;   // really received: only then may we save, or defaults would replace the user's choices
+const icue = { heard: false, stopped: false, session: 0, version: '', since: Date.now() }; // since: when the connection was lost
+let receiver = { ok: false, pid: '', note: 'starting' };
+let receiverSaidCharging = false;
+const live = new Map();        // the devices iCUE has now: id -> { id, model, kind, props, connected, icon, noBattery, iconGone }
+const known = new Map();       // the last values of every device: id -> { id, model, kind, props }
 
-const dataDir = path.join(log.dir, 'data');
-const lastFile = path.join(dataDir, 'last.json');
+const lastFile = path.join(log.dir, 'data', 'last.json');
+let saved = '';
 try {
-  const saved = JSON.parse(fs.readFileSync(lastFile, 'utf8'));
-  (saved.devices || []).forEach((d) => lastKnown.set(d.id, d));
+  saved = fs.readFileSync(lastFile, 'utf8');
+  JSON.parse(saved).devices.forEach((d) => known.set(d.id, d));
 } catch (e) { /* first run */ }
-let saveTimer = null;
-function saveLast() {
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    try {
-      fs.mkdirSync(dataDir, { recursive: true });
-      fs.writeFileSync(lastFile, JSON.stringify({ devices: Array.from(lastKnown.values()) }));
-    } catch (e) { log.warn('Could not save last readings: ' + e.message); }
-  }, 2000);
+function save() {
+  const text = JSON.stringify({ devices: [...known.values()] });
+  if (text === saved) return;
+  saved = text;
+  try { fs.mkdirSync(path.dirname(lastFile), { recursive: true }); fs.writeFileSync(lastFile, text); }
+  catch (e) { log.warn('Could not save the last readings: ' + e.message); }
 }
 
-function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
-
-// ---- receiver (charging) data ---------------------------------------------------------------
-// The helper reads the headset's charging flag from its USB receiver every few seconds. Data counts
-// as fresh while its time stamp is recent; otherwise we fall back to guessing from iCUE's missing battery value.
-function hidFresh() {
-  const h = hs.hid;
-  if (!h || !h.ok || !h.t) return false;
-  return Date.now() / 1000 - h.t <= globals.poll * 3 + 10;
-}
-// charging is null when the receiver answered but the charge state was unclear: keep the last answer, unless iCUE reports a
-// battery value (it gives none while charging).
-function receiverCharging(hid, dev) {
-  if (hid.charging != null) return hid.charging === true;
-  return lastCharging.known && dev.props.battery == null;
-}
-let lastHidLog = '';
-function noteHid() {
-  const h = hs.hid;
-  const sig = h ? (h.ok ? 'ok ' + h.pid : 'no: ' + h.note) : 'none';
-  if (sig !== lastHidLog) { lastHidLog = sig; log.info('Receiver data: ' + (h && h.ok ? 'reading from receiver ' + h.pid : (h ? h.note : 'none yet'))); }
-}
-
-// ---- iCUE tray icon text ---------------------------------------------------------------------
-// iCUE's notification-area icon says "<model> Battery Status <High|Medium|Low|Charging ...>" and changes the moment the cable goes in or out
-// (the USB receiver needs up to 40 s more). Needs iCUE's "Enable Battery Gauge in Notification Area". Returns the status text or null.
-function trayStatus(model) {
-  if (!model || !hs.tray || !hs.tray.length) return null;
-  const m = String(model).toLowerCase();
-  for (const raw of hs.tray) {
-    const t = String(raw);
-    const low = t.toLowerCase();
-    if (low.indexOf(m) < 0) continue;
-    const at = low.lastIndexOf('battery status');
-    if (at < 0) continue;
-    return t.slice(at + 'battery status'.length).trim();
-  }
-  return null;
+// Some things change because time passes: past() tells whether a moment has come, and if not has everything drawn again then.
+let wake = Infinity, timer = null;
+function past(time) {
+  if (Date.now() >= time) return true;
+  wake = Math.min(wake, time);
+  return false;
 }
 
 // ---- devices --------------------------------------------------------------------------------
-const trayEverSeen = new Set();   // devices whose tray icon text we have seen (so iCUE's tray gauge is switched on)
-const trayEmptySince = new Map(); // device id -> when the tray text disappeared while iCUE had no battery value
-function currentDevice(id) {
-  const found = hs.devices.find((d) => d.id === id);
-  // iCUE's tray text disappears the moment the headset is switched off. Once we have seen it, no text AND no battery value for 3 s means off.
-  if (found) {
-    if (trayStatus(found.model) != null) { trayEverSeen.add(id); trayEmptySince.delete(id); }
-    else if (trayEverSeen.has(id) && found.props.battery == null) { if (!trayEmptySince.has(id)) trayEmptySince.set(id, Date.now()); }
-    else trayEmptySince.delete(id);
+// iCUE's icon near the clock says "<model> Battery Status <High, Medium, Low or Charging>", and at once when the cable goes in
+// or out (the receiver needs up to 40 s more). While that changes the text can hold both, the new one last.
+function iconText(model, texts) {
+  const text = texts.find((t) => t.toLowerCase().includes(model.toLowerCase()));
+  return text && text.slice(text.toLowerCase().lastIndexOf('battery status') + 'battery status'.length).trim();
+}
+
+function onState(msg) {
+  const now = Date.now(), was = new Map(live);
+  if (msg.session !== icue.session) log.info('iCUE ' + (msg.icue || '') + ' session state ' + msg.session);
+  if (icue.session === CONNECTED && msg.session !== CONNECTED) icue.since = now;
+  Object.assign(icue, { heard: true, stopped: false, session: msg.session, version: msg.icue });
+
+  if (msg.hid.note !== receiver.note) log.info('Receiver ' + msg.hid.pid + ': ' + msg.hid.note);
+  if (msg.hid.charging !== receiver.charging && msg.hid.charging != null) log.info('Receiver: ' + (msg.hid.charging ? 'charging' : 'on battery') + ', ' + msg.hid.battery + ' percent');
+  receiver = msg.hid;
+  if (!receiver.ok) receiverSaidCharging = false;
+  else if (receiver.charging != null) receiverSaidCharging = receiver.charging;
+
+  live.clear();
+  for (const { id, model, kind, props, connected } of msg.devices) {
+    const old = was.get(id), hasBattery = props.battery != null, icon = iconText(model, msg.tray);
+    if (!old) log.info('Found ' + model + ' (type ' + kind + '): ' + JSON.stringify(props));
+    live.set(id, {
+      id, model, kind, props, connected, icon,
+      iconSeen: icon != null || !!(old && old.iconSeen),
+      noBattery: hasBattery ? 0 : (old && old.noBattery) || now,
+      // The icon goes away when the headset is switched off, but it is only there when switched on in iCUE.
+      iconGone: icon != null || hasBattery || !(old && old.iconSeen) ? 0 : old.iconGone || now,
+    });
+    // A battery value that comes or goes is the first sign of the cable going in or out, or of the headset going on or off.
+    if (kind === HEADSET && hasBattery !== !!(old && !old.noBattery)) helper.tell('now');
+    if (Object.keys(props).length) known.set(id, { id, model, kind, props: { ...(known.get(id) || {}).props, ...props } }); // it has no battery value while charging
   }
-  const trayOff = found && trayEmptySince.has(id) && Date.now() - trayEmptySince.get(id) >= 3000;
-  // iCUE says the device is disconnected (headset off): treat as not found. But iCUE does not always send "connected" again when the
-  // headset comes back, so a live battery reading proves it is there.
-  const live = found && !trayOff && (found.connected !== false || found.props.battery != null) ? found : null;
-  if (live) {
-    const old = lastKnown.get(id);
-    const lastBattery = old && old.props ? old.props.battery : undefined;
-    const since = missingSince.get(id);
-    // The guess is only for PCs with no receiver at all (the helper says so). A receiver that is slow, stale or reports the headset as
-    // not answering means "unknown / off", never "charging": an off headset also has no battery value.
-    const noReceiver = !!(hs.hid && hs.hid.t > 0 && !hs.hid.pid && /not found|scan failed/.test(hs.hid.note || ''));
-    const guess = noReceiver && since != null && lastBattery != null && Date.now() - since >= CHARGING_AFTER_MS;
-    const hid = live.kind === 8 && hidFresh() ? hs.hid : null;
-    // The tray icon text is the quickest and is iCUE's own word: it wins over the receiver.
-    const tray = trayStatus(live.model);
-    const charging = tray != null ? /^charging/i.test(tray) : (hid ? receiverCharging(hid, live) : guess);
-    // level: the receiver's reading while charging (iCUE gives none then), otherwise iCUE's own number
-    let level = live.props.battery;
-    if (charging) level = hid ? Math.round(hid.battery) : lastBattery;
-    else if (level == null && hid) level = Math.round(hid.battery);
-    return { id: live.id, model: live.model, kind: live.kind, props: live.props, present: true, charging, lastBattery, level, viaReceiver: !!hid };
-  }
-  const old = lastKnown.get(id);
-  if (old) return { id: old.id, model: old.model, kind: old.kind, props: old.props || {}, present: false };
-  return null;
+  for (const [id, d] of was) if (!live.has(id)) log.info('Gone: ' + d.model);
+  save();
+  changed();
 }
 
-function autoDeviceId() {
-  const live = hs.devices.filter((d) => d.props && d.props.battery != null);
-  const pick = live.find((d) => d.kind === 8) || live[0] || hs.devices.find((d) => d.kind === 8);
-  if (pick) return pick.id;
-  const old = Array.from(lastKnown.values());
-  const o = old.find((d) => d.kind === 8 && d.props && d.props.battery != null) || old.find((d) => d.props && d.props.battery != null);
-  return o ? o.id : null;
+// What to show for a device, or null when nothing is known about it.
+function look(id) {
+  const d = live.get(id), last = known.get(id);
+  // iCUE does not always say that a headset is connected again, so a battery value counts for more.
+  const off = !d || (d.connected === false && d.noBattery) || (d.iconGone && past(d.iconGone + WAIT));
+  if (off) return last ? { model: last.model, kind: last.kind, props: last.props, level: last.props.battery, present: false, charging: false } : null;
+  const read = d.kind === HEADSET && receiver.ok ? receiver : null, { battery } = d.props, before = last && last.props.battery;
+  let charging;
+  if (d.icon != null) charging = /^charging/i.test(d.icon);
+  else if (read) charging = read.charging != null ? read.charging : receiverSaidCharging && battery == null;
+  // Only on a PC without a receiver may a missing battery value mean charging: it is also missing when the headset is off.
+  else charging = receiver.note === 'receiver not found' && d.noBattery > 0 && before != null && past(d.noBattery + WAIT);
+  const level = charging ? (read ? read.battery : before) : battery != null ? battery : read ? read.battery : undefined;
+  return { model: d.model, kind: d.kind, props: d.props, level, present: true, charging };
 }
 
-function deviceForKey(key) {
-  const want = key.settings.device && key.settings.device !== 'default' ? key.settings.device : globals.device;
-  const id = want && want !== 'auto' ? want : autoDeviceId();
-  return id ? currentDevice(id) : null;
+function autoDevice() {
+  const now = [...live.values()], before = [...known.values()];
+  const has = (d) => d.props.battery != null, headset = (d) => d.kind === HEADSET;
+  const d = now.filter(has).find(headset) || now.find(has) || now.find(headset) || before.filter(has).find(headset) || before.find(has);
+  return d && d.id;
 }
-
-function allDevices() {
-  const list = hs.devices.map((d) => ({ id: d.id, name: d.model, kind: d.kind, battery: d.props.battery, present: true }));
-  lastKnown.forEach((d) => {
-    if (!list.some((x) => x.id === d.id)) list.push({ id: d.id, name: d.model, kind: d.kind, battery: d.props && d.props.battery, present: false });
-  });
-  return list;
+function deviceFor(key) {
+  const own = key.settings.device;
+  const id = own && own !== 'default' ? own : globals.device;
+  return look(id === 'auto' ? autoDevice() : id);
 }
 
 // ---- status shown on the Setup key ------------------------------------------------------------
 function setupStatus() {
-  const notConnectedFor = Date.now() - hs.since;
-  if (!hs.helperRunning && !hs.gotState) return { status: 'helper' };
-  if (!hs.gotState) return { status: 'connecting' };
-  if (hs.session === 6) {
-    const id = autoDeviceId();
-    const dev = id ? currentDevice(id) : null;
-    if (dev && dev.present) return { status: 'ok', model: dev.model, kind: dev.kind };
-    return { status: 'nodevice' };
-  }
-  if (hs.session === 2 || notConnectedFor < 6000) return { status: 'connecting' };
-  return { status: 'sdk' };
+  if (!icue.heard) return { status: icue.stopped ? 'helper' : 'connecting' };
+  if (icue.session !== CONNECTED) return { status: past(icue.since + 6000) ? 'sdk' : 'connecting' };
+  const d = look(autoDevice());
+  return d && d.present ? { status: 'ok', model: d.model, kind: d.kind } : { status: 'nodevice' };
 }
-
 const STATUS_TEXT = {
   ok: 'Connected to iCUE',
   nodevice: 'Connected to iCUE, but no device found. Turn your headset on.',
   sdk: 'Cannot reach iCUE. Open iCUE and turn on Settings > Software and Games > Enable SDK.',
   connecting: 'Connecting to iCUE…',
-  helper: 'The helper that talks to iCUE is not running. Press the Setup key to try again.',
+  helper: 'The program that talks to iCUE is not running. Press the Setup key to try again.',
 };
 
-// ---- roles ----------------------------------------------------------------------------------
-
-function availableRoles(dev) {
-  const p = (dev && dev.props) || {};
-  const roles = ['battery'];
-  if (p.mic != null) roles.push('mic');
-  roles.push('connection');
-  return roles;
-}
+// ---- drawing --------------------------------------------------------------------------------
+function hasSetupKey() { return [...keys.values()].some((k) => k.action === A_SETUP); }
 
 function roleFor(key, dev) {
-  const shows = key.settings.shows;
+  const { shows } = key.settings;
   if (shows && shows !== 'auto') return shows;
-  const g = groups.get(key.context) || { index: 0, size: 1 };
-  const roles = availableRoles(dev);
-  return roles[g.index] || 'blank';
+  const roles = dev && dev.props.mic != null ? ['battery', 'mic', 'connection'] : ['battery', 'connection'];
+  return roles[groups.get(key.context).index] || 'blank';
 }
 
 function lowLevel(key) {
-  const v = key.settings.low;
-  if (v === 'off') return 0;
-  const n = parseInt(v || '20', 10);
-  return isNaN(n) ? 20 : n;
+  const { low } = key.settings;
+  return low === 'off' ? 0 : parseInt(low, 10) || 20;
 }
 
-// ---- drawing --------------------------------------------------------------------------------
 function svgFor(key) {
-  if (key.action === ACTION_SETUP) return render.setupKey(setupStatus());
+  if (key.action === A_SETUP) return render.setupKey(setupStatus());
   if (!globalsLoaded) return null; // wait for the saved settings so we never flash a wrong message
-  if (!globals.setupSeen && !Array.from(keys.values()).some((k) => k.action === ACTION_SETUP)) return render.noticeKey(['Add the', 'Setup key']);
-  if (hs.session !== 6) return render.noticeKey(['Finish the', 'Setup key']);
-  const dev = deviceForKey(key);
-  const role = roleFor(key, dev);
-  const m = {
-    present: !!(dev && dev.present),
-    model: dev ? dev.model : '',
-    kind: dev ? dev.kind : 8,
-    props: dev ? dev.props : {},
-    level: dev ? (dev.level != null ? dev.level : (dev.props ? dev.props.battery : undefined)) : undefined,
-    charging: !!(dev && dev.charging),
-    frame: tick,
-    low: lowLevel(key),
-    blink,
+  if (!globals.setupSeen && !hasSetupKey()) return render.noticeKey(['Add the', 'Setup key']);
+  if (icue.session !== CONNECTED) return render.noticeKey(['Finish the', 'Setup key']);
+  const dev = deviceFor(key) || { model: '', kind: HEADSET, props: {}, present: false };
+  const role = roleFor(key, dev), low = lowLevel(key), frame = Math.floor(Date.now() / 500);
+  if (role === 'battery' && dev.present && (dev.charging || dev.level <= low)) past((frame + 1) * 500); // it moves
+  return render.roleKey(role, { ...dev, frame, low, blink: frame % 4 > 1 });
+}
+
+function changed() {
+  wake = Infinity;
+  for (const key of keys.values()) {
+    const svg = svgFor(key);
+    if (!svg || svg === key.svg) continue;
+    key.svg = svg;
+    send({ event: 'setImage', context: key.context, payload: { image: render.toDataUrl(svg), target: 0, state: 0 } });
+  }
+  for (const context of panels.keys()) tellPanel(keys.get(context));
+  clearTimeout(timer);
+  if (wake < Infinity) timer = setTimeout(changed, wake - Date.now());
+}
+
+function keysChanged() {
+  groups = groupKeys([...keys.values()].filter((k) => k.action !== A_SETUP).map((k) => ({ ...k, join: k.settings.join })));
+  helper.set('seen', keys.size || panels.size ? 1 : 0);
+  changed();
+}
+
+// ---- settings panel -------------------------------------------------------------------------
+function tellPanel(key) {
+  if (!key) return;
+  const dev = deviceFor(key), { status } = setupStatus();
+  const payload = {
+    type: 'state', global: globals, status, statusText: STATUS_TEXT[status], icue: icue.version, receiver,
+    role: key.action === A_SETUP ? null : roleFor(key, dev), groupSize: (groups.get(key.context) || { size: 1 }).size,
+    current: dev && { name: dev.model, charging: dev.charging, battery: dev.level },
+    devices: [...new Map([...known, ...live]).values()].map((d) => ({ id: d.id, name: d.model, kind: d.kind, battery: d.props.battery, present: live.has(d.id) })),
+    update: updater.view(),
   };
-  return render.roleKey(role, m);
+  const text = JSON.stringify(payload);
+  if (text === panels.get(key.context)) return;
+  panels.set(key.context, text);
+  send({ event: 'sendToPropertyInspector', action: key.action, context: key.context, payload });
 }
+const updater = new Updater({ config: require('../../updater/plugin.json'), current: VERSION, pluginDir: log.dir, scriptDir: __dirname, log: (m) => log.info('Update: ' + m) });
+updater.on('change', changed);
 
-function drawKey(key) {
-  let svg;
-  try { svg = svgFor(key); } catch (e) { log.error('Draw failed: ' + e.stack); return; }
-  if (!svg || svg === key.lastSvg) return;
-  key.lastSvg = svg;
-  send({ event: 'setImage', context: key.context, payload: { image: render.toDataUrl(svg), target: 0, state: 0 } });
-}
-
-function recompute() {
-  const list = Array.from(keys.values()).filter((k) => k.action === ACTION_HEADSET).map((k) => ({
-    context: k.context, device: k.deck, col: k.col, row: k.row, side: k.side, join: k.settings.join,
-  }));
-  groups = groupKeys(list);
-}
-
-function redrawAll() {
-  recompute();
-  keys.forEach(drawKey);
-  keys.forEach(pushState);
-}
-
-// ---- property inspector ---------------------------------------------------------------------
-const inspectors = new Map(); // context -> action (panels that are open)
-
-function pushState(key) {
-  if (!inspectors.has(key.context)) return;
-  const dev = deviceForKey(key);
-  const role = key.action === ACTION_HEADSET ? roleFor(key, dev) : null;
-  const g = groups.get(key.context) || { index: 0, size: 1 };
-  const st = setupStatus();
-  send({
-    event: 'sendToPropertyInspector', action: key.action, context: key.context,
-    payload: {
-      type: 'state', global: globals, role, groupSize: g.size,
-      status: st.status, statusText: STATUS_TEXT[st.status], icue: hs.icue, session: hs.session,
-      devices: allDevices(), roles: dev ? availableRoles(dev) : ['battery', 'connection'],
-      current: dev ? { id: dev.id, name: dev.model, kind: dev.kind, present: dev.present, charging: !!dev.charging, battery: dev.level != null ? dev.level : dev.props.battery, viaReceiver: !!dev.viaReceiver } : null,
-      receiver: { ok: !!(hs.hid && hs.hid.ok && hidFresh()), note: hs.hid ? hs.hid.note : 'waiting', pid: hs.hid ? hs.hid.pid : '' },
-      version: VERSION, update: updater.view(),
-    },
-  });
-}
-
-// ---- helper events --------------------------------------------------------------------------
-function onState(msg) {
-  hs.gotState = true;
-  if (msg.session !== hs.session) { log.info('iCUE session state ' + msg.session + ', iCUE ' + (msg.icue || '?')); hs.session = msg.session; hs.since = Date.now(); }
-  hs.icue = msg.icue || ''; hs.sdk = msg.sdk || '';
-  hs.hid = msg.hid || null;
-  if (!hs.hid || !hs.hid.ok) lastCharging.known = false;
-  else if (hs.hid.charging != null) lastCharging.known = hs.hid.charging === true;
-  hs.tray = Array.isArray(msg.tray) ? msg.tray : [];
-  noteHid();
-  hs.devices = (msg.devices || []).map((d) => ({ id: d.id, model: d.model, kind: d.kind, supported: d.supported, props: d.props || {}, connected: d.connected }));
-  hs.devices.forEach((d) => {
-    const sig = JSON.stringify([d.model, d.supported, d.props]); // logs every change, so we can see what happens when the charger is plugged in
-    if (loggedDevices.get(d.id) !== sig) {
-      loggedDevices.set(d.id, sig);
-      log.info('Device ' + d.model + ' (type ' + d.kind + '): iCUE offers properties [' + (d.supported || []).join(',') + '], readable now: ' + JSON.stringify(d.props));
-    }
-    const hasData = Object.keys(d.props).length > 0;
-    // iCUE's battery value appearing or vanishing is the first sign of the cable going in or out (or the headset switching on/off):
-    // have the receiver checked at once.
-    const hasBattery = d.props.battery != null;
-    if (d.kind === 8 && batteryShown.has(d.id) && batteryShown.get(d.id) !== hasBattery) { log.info('Battery value ' + (hasBattery ? 'appeared' : 'vanished') + ': checking the receiver now'); helper.recheck(); }
-    batteryShown.set(d.id, hasBattery);
-    if (d.props.battery == null) { if (!missingSince.has(d.id)) missingSince.set(d.id, Date.now()); } else missingSince.delete(d.id);
-    if (hasData) {
-      const old = lastKnown.get(d.id);
-      // keep the last battery level while the headset is charging and reports none
-      lastKnown.set(d.id, { id: d.id, model: d.model, kind: d.kind, props: Object.assign({}, old && old.props, d.props) });
-    }
-  });
-  loggedDevices.forEach((sig, id) => {
-    if (!hs.devices.some((d) => d.id === id)) { loggedDevices.delete(id); missingSince.delete(id); log.info('Device gone: ' + id); }
-  });
-  saveLast();
-  redrawAll();
-}
-
-function onHelperStatus(status) {
-  hs.helperRunning = status === 'running';
-  if (status === 'stopped') { hs.gotState = false; hs.session = 0; hs.since = Date.now(); }
-  redrawAll();
-}
-
-const helper = helperHost.create(onState, onHelperStatus);
+const helper = require('./helper')(onState, () => {
+  Object.assign(icue, { heard: false, stopped: true, session: 0 });
+  live.clear();
+  changed();
+});
+function searchAgain() { icue.since = Date.now(); helper.rescan(); changed(); }
 
 // ---- messages from the Ajazz software ---------------------------------------------------------
-function applySettings(key, settings) {
-  key.settings = settings || {};
-  redrawAll();
-}
-
 function setGlobals(g) {
-  globals = { device: (g && g.device) || 'auto', setupSeen: !!(g && g.setupSeen), poll: [5, 10, 30, 60].indexOf(g && g.poll) >= 0 ? g.poll : 10 };
-  helper.setPoll(globals.poll);
+  globals = { device: g.device || 'auto', setupSeen: !!g.setupSeen, poll: [5, 10, 30, 60].includes(g.poll) ? g.poll : 10 };
+  helper.set('poll', globals.poll);
 }
 
-// Remembers that the Setup key has been added. Waits for the saved settings first.
+// Remembers that the Setup key has been added, once the saved settings are here.
 function noteSetupKey() {
-  if (!globalsReceived || globals.setupSeen) return;
-  if (!Array.from(keys.values()).some((k) => k.action === ACTION_SETUP)) return;
+  if (!globalsReceived || globals.setupSeen || !hasSetupKey()) return;
   globals.setupSeen = true;
-  saveGlobals();
-}
-
-function saveGlobals() {
   send({ event: 'setGlobalSettings', context: pluginUUID, payload: globals });
 }
 
 function onMessage(raw) {
-  let msg;
-  try { msg = JSON.parse(raw); } catch (e) { return; }
-  const p = msg.payload || {};
-  switch (msg.event) {
-    case 'willAppear': {
-      const pos = realPosition(p.coordinates);
-      const key = {
-        context: msg.context, action: msg.action, deck: msg.device || '', col: pos.col, row: pos.row, side: pos.side,
-        settings: p.settings || {}, lastSvg: null,
-      };
-      keys.set(msg.context, key);
-      log.info('Key added: ' + (msg.action === ACTION_SETUP ? 'setup' : 'headset') + ' at column ' + pos.col + ', row ' + pos.row +
-        ' (reported ' + JSON.stringify(p.coordinates) + ')');
+  const { event, action, context, device, payload: p = {} } = JSON.parse(raw), key = keys.get(context);
+  switch (event) {
+    case 'willAppear':
+      keys.set(context, { context, action, device, ...realPosition(p.coordinates), settings: p.settings || {}, svg: null });
       noteSetupKey();
-      redrawAll();
-      break;
-    }
+      return keysChanged();
     case 'willDisappear':
-      keys.delete(msg.context);
-      inspectors.delete(msg.context);
-      recompute();
-      break;
-    case 'didReceiveSettings': {
-      const key = keys.get(msg.context);
-      if (key) applySettings(key, p.settings);
-      break;
-    }
+      keys.delete(context);
+      panels.delete(context);
+      return keysChanged();
+    case 'didReceiveSettings':
+      if (key) { key.settings = p.settings || {}; keysChanged(); }
+      return;
     case 'didReceiveGlobalSettings':
-      setGlobals(p.settings);
-      globalsLoaded = true;
-      globalsReceived = true;
+      setGlobals(p.settings || {});
+      globalsLoaded = globalsReceived = true;
       noteSetupKey();
-      redrawAll();
-      break;
-    case 'keyDown': {
-      const key = keys.get(msg.context);
-      if (key && key.action === ACTION_SETUP) { log.info('Setup key pressed: searching again'); helper.rescan(); }
-      break;
-    }
-    case 'propertyInspectorDidAppear': {
-      const key = keys.get(msg.context);
-      if (key) { inspectors.set(msg.context, msg.action); pushState(key); }
-      break;
-    }
+      return changed();
+    case 'keyDown':
+      if (action === A_SETUP) searchAgain();
+      return;
     case 'propertyInspectorDidDisappear':
-      inspectors.delete(msg.context);
-      break;
-    case 'sendToPlugin': {
-      const key = keys.get(msg.context);
-      if (!key) break;
-      if (updater.onPanel(p.type)) break;
-      if (p.type === 'hello') { inspectors.set(msg.context, msg.action); pushState(key); }
-      else if (p.type === 'settings') applySettings(key, p.settings);
-      else if (p.type === 'global') { setGlobals(Object.assign({}, p.settings, { setupSeen: true })); redrawAll(); }
-      else if (p.type === 'rescan') helper.rescan();
-      break;
-    }
-    default:
-      break;
+      return void panels.delete(context);
+    case 'sendToPlugin':
+      if (!key || updater.onPanel(p.type)) return;
+      if (p.type === 'hello') { panels.set(context, ''); changed(); }
+      else if (p.type === 'settings') { key.settings = p.settings || {}; keysChanged(); }
+      else if (p.type === 'global') { setGlobals({ ...p.settings, setupSeen: true }); changed(); }
+      else if (p.type === 'rescan') searchAgain();
   }
 }
 
 // ---- go -------------------------------------------------------------------------------------
-function connect() {
-  if (!port || !pluginUUID || !registerEvent) {
-    log.error('Not started by the Ajazz software (missing -port / -pluginUUID / -registerEvent).');
-    process.exit(1);
-  }
-  ws = new WebSocket('ws://127.0.0.1:' + port);
-  ws.on('open', () => {
-    send({ event: registerEvent, uuid: pluginUUID });
-    send({ event: 'getGlobalSettings', context: pluginUUID });
-    setTimeout(() => { if (!globalsLoaded) { globalsLoaded = true; log.warn('Saved settings did not arrive, using defaults'); redrawAll(); } }, 2500);
-    log.info('Registered with Stream Dock');
-    helper.start();
-  });
-  ws.on('message', (d) => { try { onMessage(String(d)); } catch (e) { log.error('Message failed: ' + e.stack); } });
-  ws.on('close', () => { log.info('Host closed connection, exiting'); helper.stop(); setTimeout(() => process.exit(0), 1800); });
-  ws.on('error', (e) => log.error('Socket error: ' + e.message));
-}
-
-setInterval(() => { tick++; if (tick % 2 === 0) blink = !blink; keys.forEach(drawKey); }, 500); // drawKey only sends a picture when it changed
-setInterval(() => keys.forEach(pushState), 3000);
 process.on('uncaughtException', (e) => log.error('Uncaught: ' + e.stack));
-process.on('unhandledRejection', (e) => log.error('Unhandled: ' + (e && e.stack || e)));
+let host = '?';
+try { host = JSON.parse(arg('-info')).application.version; } catch (e) { /* only for the log */ }
+log.info('Starting iCUE Battery ' + VERSION + '. Node ' + process.version + ', Ajazz software ' + host);
+ws = new WebSocket('ws://127.0.0.1:' + arg('-port'));
+ws.on('open', () => {
+  send({ event: arg('-registerEvent'), uuid: pluginUUID });
+  send({ event: 'getGlobalSettings', context: pluginUUID });
+  setTimeout(() => { if (!globalsLoaded) { globalsLoaded = true; log.warn('The saved settings did not arrive, using defaults'); changed(); } }, 2500);
+});
+ws.on('message', onMessage);
+ws.on('close', () => { log.info('The Ajazz software closed the connection'); process.exit(0); });
+ws.on('error', (e) => log.error('WebSocket: ' + e.message));
+helper.start();
 updater.start();
-connect();

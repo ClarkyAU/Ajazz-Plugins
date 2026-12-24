@@ -4,15 +4,14 @@
   "name": "iCUE Battery",
   "repoFolder": "icue-battery",
   "versionFile": "manifest.json",
-  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html", "runtime/helper.ps1"],
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe", "plugin/icue.exe", "plugin/iCUESDK.x64_2019.dll"],
   "keep": ["data", "plugin.log", "plugin.log.old"],
   "result": "update-result.json",
-  "next": "In the software, add the iCUE Battery \"Setup\" key first, then the \"Device\" keys.",
   "release": {
     "built": "build",
     "code": "plugin",
     "panel": "pi",
-    "extra": { "INSTALL.txt": "installer/INSTALL.txt" },
-    "testEnv": { "ICUEBATTERY_HELPER_CMD": "{\"cmd\":\"$NODE\",\"args\":[\"-e\",\"setInterval(()=>{},1000)\"]}" }
+    "testEnv": { "ICUEBATTERY_HELPER_CMD": "[\"$NODE\",[\"-e\",\"setInterval(()=>{},1000)\"]]" },
+    "old": { "files": ["plugin/update.ps1", "runtime/helper.ps1"] }
   }
 }

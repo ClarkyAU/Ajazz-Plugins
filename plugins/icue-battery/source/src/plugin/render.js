@@ -141,33 +141,16 @@ function noticeKey(lines) {
 
 // s: { status: 'ok'|'nodevice'|'sdk'|'connecting'|'helper', model, kind }
 function setupKey(s) {
-  if (s.status === 'ok') {
-    let body = drawIcon('plug', 49, 8, 46, C.good);
-    body += text('Connected', { x: 72, y: 96, size: 24, fill: C.good });
-    body += text(shortName(s.model, s.kind), { x: 72, y: 132, size: 22, fill: C.muted, weight: 600 });
-    return wrap(body);
+  const draw = (color, first, second) => wrap(drawIcon('plug', 49, 8, 46, color) + text(first[0], { x: 72, y: first[1], size: first[2], fill: first[3] || color }) + (second || ''));
+  const small = (str) => text(str, { x: 72, y: 132, size: 22, fill: C.muted, weight: 600 });
+  const big = (str) => text(str, { x: 72, y: 124, size: 28, fill: C.bad });
+  switch (s.status) {
+    case 'ok': return draw(C.good, ['Connected', 96, 24], small(shortName(s.model, s.kind)));
+    case 'nodevice': return draw(C.warn, ['No device', 96, 26], small('Turn it on'));
+    case 'sdk': return draw(C.bad, ['Turn on', 92, 28], big('iCUE SDK'));
+    case 'helper': return draw(C.bad, ['Helper', 92, 28], big('stopped'));
+    default: return draw(C.off, ['Starting', 104, 26, C.muted]);
   }
-  if (s.status === 'nodevice') {
-    let body = drawIcon('plug', 49, 8, 46, C.warn);
-    body += text('No device', { x: 72, y: 96, size: 26, fill: C.warn });
-    body += text('Turn it on', { x: 72, y: 132, size: 22, fill: C.muted, weight: 600 });
-    return wrap(body);
-  }
-  if (s.status === 'sdk') {
-    let body = drawIcon('plug', 49, 8, 46, C.bad);
-    body += text('Turn on', { x: 72, y: 92, size: 28, fill: C.bad });
-    body += text('iCUE SDK', { x: 72, y: 124, size: 28, fill: C.bad });
-    return wrap(body);
-  }
-  if (s.status === 'helper') {
-    let body = drawIcon('plug', 49, 8, 46, C.bad);
-    body += text('Helper', { x: 72, y: 92, size: 28, fill: C.bad });
-    body += text('stopped', { x: 72, y: 124, size: 28, fill: C.bad });
-    return wrap(body);
-  }
-  let body = drawIcon('plug', 49, 8, 46, C.off);
-  body += text('Starting', { x: 72, y: 104, size: 26, fill: C.muted });
-  return wrap(body);
 }
 
-module.exports = { toDataUrl, batteryKey, roleKey, noticeKey, setupKey, shortName, esc, C, DIGIT_W };
+module.exports = { toDataUrl, batteryKey, roleKey, noticeKey, setupKey };

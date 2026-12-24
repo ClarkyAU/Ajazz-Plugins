@@ -60,13 +60,13 @@ async function start(opts) {
     });
   });
 
-  const helperCmd = JSON.stringify(opts.helperCmd || { cmd: NODE, args: [path.join(__dirname, 'fake-helper.js'), stateFile] });
+  const helperCmd = JSON.stringify(opts.helperCmd || [NODE, [path.join(__dirname, 'fake-helper.js'), stateFile]]);
   const child = spawn(NODE, [path.join(pluginDir, 'plugin', 'index.js'), '-port', String(port), '-pluginUUID', 'PLUGINUUID', '-registerEvent', 'registerPlugin',
     '-info', JSON.stringify({ application: { version: '3.10.200' }, devices: [{ id: 'deck1', name: 'AKP153E', size: { columns: 6, rows: 3 } }] })],
   { env: Object.assign({}, process.env, { ICUEBATTERY_HELPER_CMD: helperCmd }), stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   child.stderr.on('data', (d) => { stderr += d; });
-  child.on('exit', () => { host.exited = true; });
+  const exit = new Promise((r) => child.on('exit', () => { host.exited = true; r(); }));
   await registered;
 
   const api = {
@@ -90,10 +90,10 @@ async function start(opts) {
     svg: (ctx) => (host.images.get(ctx) || {}).svg,
     async stop() {
       try { conn.close(); } catch (e) { /* ignore */ }
-      await sleep(2300);
+      await Promise.race([exit, sleep(3000)]);
       try { child.kill(); } catch (e) { /* ignore */ }
       wss.close();
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
   return api;

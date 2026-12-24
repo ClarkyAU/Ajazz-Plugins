@@ -4,8 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const { Resvg } = require('@resvg/resvg-js');
 
-const fontFiles = ['Inter-Regular.otf', 'Inter-SemiBold.otf', 'Inter-Bold.otf'].map((f) => path.join('/usr/share/fonts/opentype/inter', f)).filter((f) => fs.existsSync(f));
-const fontOpts = { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: 'Inter' } };
+// Segoe UI is what the keys use on Windows. Without any font, text has no width and nothing would be checked.
+const found = (dir, files) => files.map((f) => path.join(dir, f)).filter((f) => fs.existsSync(f));
+const segoe = found('C:/Windows/Fonts', ['segoeui.ttf', 'seguisb.ttf', 'segoeuib.ttf']);
+const fontFiles = segoe.length ? segoe : found('/usr/share/fonts/opentype/inter', ['Inter-Regular.otf', 'Inter-SemiBold.otf', 'Inter-Bold.otf']);
+if (!fontFiles.length) throw new Error('No font to measure text with');
+const fontOpts = { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: segoe.length ? 'Segoe UI' : 'Inter' } };
 
 function textElements(svg) {
   const out = [];

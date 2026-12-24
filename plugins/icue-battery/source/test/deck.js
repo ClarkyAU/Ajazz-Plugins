@@ -11,7 +11,7 @@ function deckPng(keys, title, file) {
   const cols = 6, rows = 3;
   const width = PAD * 2 + cols * K + (cols - 1) * GAP + 14, height = TOP + PAD + rows * K + (rows - 1) * GAP;
   let body = '<rect width="' + width + '" height="' + height + '" fill="rgb(40,42,48)"/>';
-  body += '<text x="' + PAD + '" y="38" font-family="Inter" font-size="22" font-weight="600" fill="rgb(232,235,240)">' + title.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</text>';
+  body += '<text x="' + PAD + '" y="38" font-family="Segoe UI, Inter" font-size="22" font-weight="600" fill="rgb(232,235,240)">' + title.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</text>';
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
     const x = PAD + c * (K + GAP) + (c === 5 ? 14 : 0), y = TOP + r * (K + GAP);
     body += '<rect x="' + x + '" y="' + y + '" width="' + K + '" height="' + K + '" rx="10" fill="rgb(14,15,18)"/>';

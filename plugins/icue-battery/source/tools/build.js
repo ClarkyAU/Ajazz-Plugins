@@ -1,29 +1,20 @@
 'use strict';
-// node tools/build.js
-// Bundles the plugin into one file (plugin/index.js) with esbuild and copies the rest into build/.
-// updater/release.js makes the zips.
+// Builds the plugin into build/com.clarkyau.icuebattery.sdPlugin. updater/release.js makes the zips.
 const fs = require('fs');
 const path = require('path');
-const esbuild = require('esbuild');
+const { BUNDLE, compile, addUpdater } = require('../updater/release');
 
 const root = path.join(__dirname, '..');
-const ID = 'com.clarkyau.icuebattery.sdPlugin';
-const out = path.join(root, 'build', ID);
-
+const out = path.join(root, 'build', 'com.clarkyau.icuebattery.sdPlugin');
 fs.rmSync(path.join(root, 'build'), { recursive: true, force: true });
 fs.mkdirSync(path.join(out, 'plugin'), { recursive: true });
 
-esbuild.buildSync({
-  entryPoints: [path.join(root, 'src', 'plugin', 'index.js')],
-  outfile: path.join(out, 'plugin', 'index.js'),
-  bundle: true, platform: 'node', target: 'node20', format: 'cjs', legalComments: 'none',
-});
-
-function copy(rel) {
-  const from = path.join(root, rel), to = path.join(out, rel);
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.cpSync(from, to, { recursive: true });
-}
-['manifest.json', 'en.json', 'pi', 'static', 'runtime/helper.ps1', 'runtime/Helper.cs', 'runtime/Tray.cs', 'runtime/iCUESDK.x64_2019.dll'].forEach(copy);
-require('../updater/release').addUpdater(out);
-console.log('built', out);
+require('esbuild').buildSync({ ...BUNDLE, entryPoints: [path.join(root, 'src', 'plugin', 'index.js')], outfile: path.join(out, 'plugin', 'index.js') });
+compile(path.join(out, 'plugin', 'icue.exe'), [path.join(root, 'helper', 'icue.cs')], { refs: ['System', 'System.Core'] });
+fs.copyFileSync(path.join(root, 'helper', 'iCUESDK.x64_2019.dll'), path.join(out, 'plugin', 'iCUESDK.x64_2019.dll'));
+for (const item of ['en.json', 'pi', 'static']) fs.cpSync(path.join(root, item), path.join(out, item), { recursive: true });
+// package.json holds the only version number to change
+const manifest = { ...JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')), Version: require('../package.json').version };
+fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+addUpdater(out);
+console.log('Built ' + manifest.Version + ' -> ' + out);

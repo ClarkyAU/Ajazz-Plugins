@@ -5,9 +5,9 @@ and connection, for Corsair devices (made with the HS80 MAX Wireless).
 Everything is read through Corsair's official iCUE SDK. The plugin only reads; it never changes a device.
 
 ## How it works
-- `runtime/helper.ps1` + `runtime/Helper.cs` run in the Windows PowerShell that ships with Windows, load
-  `runtime/iCUESDK.x64_2019.dll` (Corsair's SDK v4.0.84) and print one JSON line whenever something changes.
-  Node 20 cannot call a DLL on its own, which is why the helper exists. Nothing needs installing.
+- `helper/icue.cs` is built into `plugin/icue.exe` with the C# compiler that is part of Windows, so it is C# 5. It loads
+  `helper/iCUESDK.x64_2019.dll` (Corsair's SDK v4.0.84) and prints one JSON line whenever something changes.
+  Node 20 cannot call a DLL on its own, which is why it exists. The plugin tells it how often to check, and when no key is on the open page.
 - `src/plugin/*` is the plugin itself (bundled to one `plugin/index.js` with esbuild).
 - Setup key: shows the iCUE connection (needs iCUE running with Settings > Software and Games > Enable SDK) and picks the
   default device. Until it is added every other key says "Add the Setup key", then "Finish the Setup key".
@@ -16,7 +16,7 @@ Everything is read through Corsair's official iCUE SDK. The plugin only reads; i
   "Device" and "Low battery warning" are per key. The side screen never joins the main keys.
 - When the headset is off, the last readings stay on the keys, greyed, with "Not found".
 - Charging and "headset off" (iCUE's SDK has neither): the helper reads, in this order of trust:
-  1. **iCUE's tray icon text** (`runtime/Tray.cs`, Windows UI Automation, read only). With iCUE's "Enable Battery Gauge in
+  1. **iCUE's tray icon text** (Windows UI Automation, read only: the icon is found once, then only its own text is read). With iCUE's "Enable Battery Gauge in
      Notification Area" on, the icon says "<model> Battery Status High|Medium|Low|Charging" and changes the moment the cable goes
      in or out. The text disappears when the headset is switched off. This is the fastest signal (real time).
   2. **The headset's USB receiver** (Corsair Slipstream 1B1C:0A97, HID usage page FF42 / usage 0001, "get" requests only:
@@ -34,14 +34,13 @@ Everything is read through Corsair's official iCUE SDK. The plugin only reads; i
 ```
 npm install
 npm run build                      # build/
-NODE20=/path/to/node20 npm test    # the plugin, then the Update button (needs Windows)
-npm run release                    # build, then both zips in ../releases and ../latest.json (merging it publishes the update)
-pwsh tools/check-cs.ps1            # compile-checks Helper.cs as C# 5 (what Windows PowerShell 5.1 understands)
+NODE20=/path/to/node20 npm test    # the plugin, then the Update button
+npm run release                    # build, then both zips in ../releases and ../latest.json (pushing them to main publishes the update)
 node tools/make-icons.js           # redraws static/*.png
 ```
 The tests run the real built plugin against a fake Ajazz host (`test/harness.js`) and a fake helper
 (`test/fake-helper.js`), check every key image against the AKP153E quirks (`test/checks.js`) and write preview
-images of the whole deck to `test/out/`. `updater/` (Update button, installer, release script) is shared with other plugins:
+images of the whole deck to `test/out/`. `updater/` (Update button, release script) is shared with other plugins:
 see `shared/updater/README.md` in the repo.
 
 ## Not covered by tests (needs the real PC)

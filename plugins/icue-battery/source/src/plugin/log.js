@@ -2,26 +2,18 @@
 const fs = require('fs');
 const path = require('path');
 
-const dir = path.resolve(__dirname, '..');
+const dir = path.join(__dirname, '..');
 const file = path.join(dir, 'plugin.log');
 let size = 0;
-try { size = fs.statSync(file).size; } catch (e) { size = 0; }
+try { size = fs.statSync(file).size; } catch (e) { /* no log yet */ }
 
-function write(level, msg) {
+const write = (level) => (msg) => {
   const line = new Date().toISOString() + ' [' + level + '] ' + msg + '\n';
   try {
-    if (size > 1000000) {
-      try { fs.renameSync(file, file + '.old'); } catch (e) { /* ignore */ }
-      size = 0;
-    }
+    if (size > 512 * 1024) { fs.renameSync(file, file + '.old'); size = 0; }
     fs.appendFileSync(file, line);
-    size += line.length;
-  } catch (e) { /* logging must never crash the plugin */ }
-}
-
-module.exports = {
-  dir,
-  info: (m) => write('INFO', m),
-  warn: (m) => write('WARN', m),
-  error: (m) => write('ERROR', m),
+    size += Buffer.byteLength(line);
+  } catch (e) { /* logging must never stop the plugin */ }
 };
+
+module.exports = { dir, info: write('INFO'), warn: write('WARN'), error: write('ERROR') };
