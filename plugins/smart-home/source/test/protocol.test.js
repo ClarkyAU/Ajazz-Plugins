@@ -1,10 +1,11 @@
 'use strict';
 // Checks the plugin's Tuya LAN code against simulated devices that are built
 // on tinytuya (an independent implementation) for protocol 3.3, 3.4 and 3.5.
+process.env.SMARTHOME_TEST_UDP = '26666,26667,27000';
 const dgram = require('dgram');
 const { TuyaDevice } = require('../src/tuya/device');
 const P = require('../src/tuya/protocol');
-const { check, summary, sleep, waitFor, startSim } = require('./helpers');
+const { check, summary, sleep, waitFor, startSim, cleanTemp } = require('./helpers');
 
 const DEVICES = [
   { id: 'bf3a1c2d3e4f5a6b7c8d00', key: '0123456789abcdef', ip: '127.0.0.11', version: '3.3', dps: { 1: false, 18: 12, 19: 0, 20: 2398 } },
@@ -35,11 +36,10 @@ async function testDevice(sim, cfg, givenVersion, label) {
 
   // change it "from Google Home"
   let pushed = null;
-  dev.on('dps', (changed) => { if (firstDp in changed) pushed = changed; });
+  dev.on('dps', (dps) => { if (firstDp in dps) pushed = dps; });
   sim.send({ id: cfg.id, dps: { [firstDp]: !want } });
   check(`${label}: sees changes made elsewhere (e.g. Google Home)`, await waitFor(() => pushed && pushed[firstDp] === !want, 3000), pushed);
 
-  // heartbeat keeps it alive (shortened check: one heartbeat reply)
   dev.stop();
   return logs;
 }
@@ -59,7 +59,7 @@ async function testWrongKey(sim) {
 async function testDiscovery() {
   const found = new Map();
   const socks = [];
-  for (const port of [6667, 7000]) {
+  for (const port of [26667, 27000]) {
     const s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     s.on('message', (msg) => {
       const info = P.decodeBroadcast(msg);
@@ -93,7 +93,7 @@ async function testDiscovery() {
   } finally {
     sim.stop();
   }
-  const ok = summary();
-  await sleep(100);
-  process.exit(ok ? 0 : 1);
+  await sleep(300);
+  cleanTemp();
+  process.exit(summary() ? 0 : 1);
 })();

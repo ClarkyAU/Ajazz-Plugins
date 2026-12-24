@@ -6,8 +6,8 @@
 //   3.4  55AA frames, HMAC-SHA256, session key negotiated first, AES-ECB
 //   3.5  6699 frames, AES-128-GCM, session key negotiated first
 //
-// Written from the public protocol descriptions (tinytuya / tuyapi) and
-// checked against tinytuya in test/protocol.test.js.
+// Written from the public protocol descriptions (tinytuya / tuyapi) and checked against tinytuya in
+// test/protocol.test.js.
 
 const crypto = require('crypto');
 
@@ -22,7 +22,6 @@ const CMD = {
   CONTROL_NEW: 0x0d,
   DP_QUERY_NEW: 0x10,
   UPDATEDPS: 0x12,
-  BOARDCAST_LPV34: 0x23,
   REQ_DEVINFO: 0x25,
   LAN_EXT_STREAM: 0x40,
 };
@@ -69,12 +68,9 @@ function gcmEncrypt(key, iv, plain, aad) {
 
 function gcmDecrypt(key, iv, enc, aad, tag) {
   const d = crypto.createDecipheriv('aes-128-gcm', key, iv);
-  if (aad) d.setAAD(aad);
-  if (tag) {
-    d.setAuthTag(tag);
-    return Buffer.concat([d.update(enc), d.final()]);
-  }
-  return d.update(enc); // no tag: decrypt without checking
+  d.setAAD(aad);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(enc), d.final()]);
 }
 
 const hmacSha256 = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
@@ -104,11 +100,10 @@ function crc32(buf) {
  *             plaintext for 6699 (it is encrypted here)
  *   opts.hmacKey: 55AA uses HMAC-SHA256 instead of CRC32 (3.4)
  *   opts.gcmKey:  build a 6699 frame (3.5), encrypted with this key
- *   opts.iv:      12-byte IV for 6699 (random if omitted)
  */
 function packFrame(seq, cmd, payload, opts = {}) {
   if (opts.gcmKey) {
-    const iv = opts.iv || crypto.randomBytes(12);
+    const iv = crypto.randomBytes(12);
     const header = Buffer.alloc(18);
     header.writeUInt32BE(PREFIX_6699, 0);
     header.writeUInt16BE(0, 4);
@@ -141,7 +136,7 @@ function packFrame(seq, cmd, payload, opts = {}) {
 
 /**
  * Pull complete frames out of a stream buffer.
- * Returns { frames: [{prefix, seq, cmd, raw}], rest }.
+ * Returns { frames: [{prefix, cmd, raw}], rest }.
  */
 function splitFrames(buf) {
   const frames = [];
@@ -166,9 +161,8 @@ function splitFrames(buf) {
     const total = prefix === PREFIX_6699 ? headerLen + len + 4 : headerLen + len;
     if (buf.length - off < total) return { frames, rest: buf.subarray(off) };
     const raw = buf.subarray(off, off + total);
-    const seq = prefix === PREFIX_6699 ? raw.readUInt32BE(6) : raw.readUInt32BE(4);
     const cmd = prefix === PREFIX_6699 ? raw.readUInt32BE(10) : raw.readUInt32BE(8);
-    frames.push({ prefix, seq, cmd, raw: Buffer.from(raw) });
+    frames.push({ prefix, cmd, raw });
     off += total;
   }
 }
@@ -177,7 +171,7 @@ function splitFrames(buf) {
  * Open one frame received from a device.
  *   key: the key to check/decrypt with (local key or session key)
  *   hmac: true for 3.4 (HMAC trailer)
- * Returns { seq, cmd, retcode, payload, ok } where payload is the
+ * Returns { retcode, payload, ok } where payload is the
  * still-encrypted body for 55AA (minus retcode), or plaintext for 6699.
  * `retcode` is set when `withRetcode` (frames sent by a device).
  */
@@ -202,7 +196,7 @@ function unpackFrame(frame, { key, hmac = false, withRetcode = true } = {}) {
       retcode = plain.readUInt32BE(0);
       plain = plain.subarray(4);
     }
-    return { seq: frame.seq, cmd: frame.cmd, retcode, payload: plain, ok };
+    return { retcode, payload: plain, ok };
   }
   const endLen = hmac ? 36 : 8;
   const body = raw.subarray(0, raw.length - endLen);
@@ -216,14 +210,14 @@ function unpackFrame(frame, { key, hmac = false, withRetcode = true } = {}) {
     retcode = payload.readUInt32BE(0);
     payload = payload.subarray(4);
   }
-  return { seq: frame.seq, cmd: frame.cmd, retcode, payload: Buffer.from(payload), ok };
+  return { retcode, payload, ok };
 }
 
 // ---------------------------------------------------------------- UDP
 
 /** Decode a device's UDP broadcast into its JSON info, or null. */
 function decodeBroadcast(msg) {
-  let text = null;
+  let text;
   try {
     if (msg.length >= 4 && (msg.readUInt32BE(0) === PREFIX_55AA || msg.readUInt32BE(0) === PREFIX_6699)) {
       const { frames } = splitFrames(msg);
@@ -259,7 +253,5 @@ function discoveryRequest(localIp) {
 }
 
 module.exports = {
-  CMD, NO_HEADER, PREFIX_55AA, PREFIX_6699, UDP_KEY,
-  versionHeader, ecbEncrypt, ecbDecrypt, gcmEncrypt, gcmDecrypt, hmacSha256, crc32,
-  packFrame, splitFrames, unpackFrame, decodeBroadcast, discoveryRequest,
+  CMD, NO_HEADER, versionHeader, ecbEncrypt, ecbDecrypt, gcmEncrypt, hmacSha256, packFrame, splitFrames, unpackFrame, decodeBroadcast, discoveryRequest,
 };

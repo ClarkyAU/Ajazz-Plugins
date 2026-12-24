@@ -1,129 +1,94 @@
 'use strict';
-// Finds Tuya devices on the home network.
-//  1. Listens for the UDP broadcasts devices send every few seconds
-//     (port 6666/6667 for 3.1-3.4, port 7000 for 3.5).
-//  2. Asks 3.5 devices to announce themselves.
-//  3. If a device still isn't found (e.g. Windows Firewall blocks the
-//     broadcasts), scans the local network for the Tuya port 6668.
-
+// Finds Tuya devices on the home network: it listens for the broadcasts they send every few seconds, asks protocol 3.5
+// devices to send one, and can look for the Tuya port on every address (for when Windows Firewall blocks broadcasts).
 const dgram = require('dgram');
 const net = require('net');
 const os = require('os');
-const { EventEmitter } = require('events');
-const P = require('./protocol');
+const { decodeBroadcast, discoveryRequest } = require('./protocol');
+const { log } = require('../log');
 
-class Discovery extends EventEmitter {
-  constructor({ log = () => {} } = {}) {
-    super();
-    this.log = log;
+// Protocol 3.1, 3.3 and 3.4, 3.5. Tests use other ports, because an installed plugin listens on these.
+const PORTS = (process.env.SMARTHOME_TEST_UDP || '6666,6667,7000').split(',').map(Number);
+
+class Discovery {
+  constructor(onFound) {
+    this.onFound = onFound; // ({ id, ip, version })
     this.sockets = [];
-    this.timer = null;
-    this.started = 0;
-    this.seen = new Map(); // id -> {ip, version, at}
   }
 
-  start() {
-    if (this.started) return;
-    this.started = Date.now();
-    for (const port of [6666, 6667, 7000]) {
+  /** Listen until stop(). ask: also ask 3.5 devices to say where they are. */
+  start(ask) {
+    this.ask = ask;
+    if (this.sockets.length) return;
+    this.sockets = PORTS.map((port) => {
       const s = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-      s.on('message', (msg, rinfo) => this.onMessage(msg, rinfo));
+      s.on('message', (msg, from) => this.onMessage(msg, from));
       s.on('error', (e) => {
-        this.log(`discovery: can't listen on UDP ${port}: ${e.code || e.message}`);
-        try { s.close(); } catch (_) {}
+        log(`discovery: can't listen on UDP ${port}: ${e.message}`);
+        s.close();
+        s.ready = false;
       });
-      try {
-        s.bind(port, () => { try { s.setBroadcast(true); } catch (_) {} });
-        this.sockets.push(s);
-      } catch (e) {
-        this.log(`discovery: bind ${port} failed: ${e.message}`);
-      }
-    }
-    this.sendRequests();
+      s.bind(port, () => { s.setBroadcast(true); s.ready = true; });
+      return s;
+    });
+    const started = Date.now();
     const tick = () => {
-      this.sendRequests();
-      const fast = Date.now() - this.started < 120000;
-      this.timer = setTimeout(tick, fast ? 6000 : 60000);
+      if (this.ask) this.sendRequests();
+      this.timer = setTimeout(tick, Date.now() - started < 120000 ? 6000 : 60000);
     };
-    this.timer = setTimeout(tick, 6000);
+    this.timer = setTimeout(tick, 200);
   }
 
   stop() {
     clearTimeout(this.timer);
-    for (const s of this.sockets) { try { s.close(); } catch (_) {} }
+    for (const s of this.sockets) if (s.ready !== false) s.close();
     this.sockets = [];
-    this.started = 0;
   }
 
-  onMessage(msg, rinfo) {
-    const info = P.decodeBroadcast(msg);
+  onMessage(msg, from) {
+    const info = decodeBroadcast(msg);
     if (!info || info.from === 'app') return;
     const id = info.gwId || info.devId || info.id;
-    if (!id) return;
-    const ip = info.ip || rinfo.address;
-    const version = info.version ? String(info.version) : '';
-    const prev = this.seen.get(id);
-    this.seen.set(id, { ip, version, at: Date.now() });
-    if (!prev || prev.ip !== ip || prev.version !== version) {
-      this.log(`discovery: ${id} at ${ip} (v${version || '?'})`);
-      this.emit('found', { id, ip, version });
-    }
+    if (id) this.onFound({ id, ip: info.ip || from.address, version: String(info.version || '') });
   }
 
   sendRequests() {
-    const sock = this.sockets.find((s) => { try { return !!s.address(); } catch (_) { return false; } });
-    if (!sock) return;
-    for (const iface of localNetworks()) {
-      try { sock.send(P.discoveryRequest(iface.address), 7000, iface.broadcast); } catch (_) {}
-    }
+    const s = this.sockets.find((x) => x.ready);
+    if (s) for (const { address, broadcast } of localNetworks()) s.send(discoveryRequest(address), PORTS[2], broadcast, () => {}); // an error here means: no network now
   }
 
-  /** Scan the local /24 networks for anything listening on TCP 6668. */
+  /** The addresses in the local /24 networks that listen on TCP 6668. */
   async scan() {
-    const hosts = process.env.TUYA_SCAN_HOSTS
-      ? process.env.TUYA_SCAN_HOSTS.split(',').map((s) => s.trim()).filter(Boolean)
-      : localNetworks().flatMap((n) => n.hosts);
-    const open = [];
-    const queue = hosts.slice();
+    const queue = process.env.TUYA_SCAN_HOSTS ? process.env.TUYA_SCAN_HOSTS.split(',') : localNetworks().flatMap((n) => n.hosts);
+    const found = [];
     const worker = async () => {
-      while (queue.length) {
-        const h = queue.shift();
-        if (await portOpen(h, 6668, 700)) open.push(h);
-      }
+      for (let host; (host = queue.shift()); ) if (await portOpen(host, 6668)) found.push(host);
     };
     await Promise.all(Array.from({ length: 48 }, worker));
-    this.log(`discovery: network scan found port 6668 open on ${open.length ? open.join(', ') : 'nothing'}`);
-    return open;
+    log(`discovery: network scan found port 6668 open on ${found.join(', ') || 'nothing'}`);
+    return found;
   }
 }
 
-function portOpen(host, port, timeout) {
+function portOpen(host, port) {
   return new Promise((resolve) => {
     const s = net.connect({ host, port });
-    const done = (v) => { s.destroy(); resolve(v); };
-    s.setTimeout(timeout, () => done(false));
+    const done = (open) => { s.destroy(); resolve(open); };
+    s.setTimeout(700, () => done(false));
     s.on('connect', () => done(true));
     s.on('error', () => done(false));
   });
 }
 
-/** Local IPv4 networks: address, broadcast and the /24 host list. */
 function localNetworks() {
-  const out = [];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list || []) {
-      if (a.family !== 'IPv4' && a.family !== 4) continue;
-      if (a.internal || a.address.startsWith('169.254.')) continue;
-      const parts = a.address.split('.').map(Number);
-      const mask = (a.netmask || '255.255.255.0').split('.').map(Number);
-      const bcast = parts.map((p, i) => (p | (~mask[i] & 255))).join('.');
-      const base = parts.slice(0, 3).join('.');
+  return Object.values(os.networkInterfaces()).flat()
+    .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
+    .map(({ address, netmask }) => {
+      const own = address.split('.').map(Number), mask = netmask.split('.').map(Number);
       const hosts = [];
-      for (let i = 1; i < 255; i++) if (i !== parts[3]) hosts.push(`${base}.${i}`);
-      out.push({ address: a.address, broadcast: bcast, hosts });
-    }
-  }
-  return out;
+      for (let i = 1; i < 255; i++) if (i !== own[3]) hosts.push([...own.slice(0, 3), i].join('.'));
+      return { address, broadcast: own.map((p, i) => p | (~mask[i] & 255)).join('.'), hosts };
+    });
 }
 
-module.exports = { Discovery, localNetworks };
+module.exports = { Discovery };

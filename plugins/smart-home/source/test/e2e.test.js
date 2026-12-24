@@ -2,19 +2,15 @@
 // End-to-end: the built plugin, run by a fake Ajazz host on the same Node
 // version as the software (20.8.1), talking to simulated Tuya devices
 // (tinytuya-based) and a fake Tuya cloud. Every key image is checked
-// automatically (see image-check.js). Writes deck previews to test/previews/.
+// automatically (see image-check.js). Writes pictures of the whole deck to test/out/.
 
+process.env.SMARTHOME_TEST_UDP = '36666,36667,37000';
 const path = require('path');
-const fs = require('fs');
-const os = require('os');
-const { spawn } = require('child_process');
 const { FakeHost } = require('./fake-host');
 const { deckPng } = require('./deck');
-const { check, summary, sleep, waitFor, startSim } = require('./helpers');
+const { CREDS, check, summary, sleep, waitFor, startSim, startCloud, cleanTemp } = require('./helpers');
 
-const PREVIEW_DIR = path.join(__dirname, 'previews');
-const CLOUD_PORT = 18123;
-const CREDS = { accessId: 'testaccessid1234', accessSecret: 'testsecret0987654321abcdef' };
+const PREVIEW_DIR = path.join(__dirname, 'out');
 
 const PLUG = { id: 'bf3a1c2d3e4f5a6b7c8d01', key: '0123456789abcdef', ip: '127.0.0.21', version: '3.3', dps: { 1: false, 18: 0, 19: 0, 20: 2398 } };
 const LAMP = { id: 'bfaabbccddeeff00112201', key: 'A1b2C3d4E5f6G7h8', ip: '127.0.0.22', version: '3.5', dps: { 20: true, 21: 'white', 22: 600, 23: 150, 24: '00f003e803e8' } };
@@ -33,16 +29,6 @@ const CLOUD_DEVICES = [
     spec: spec([['switch_1', 1, 'Boolean']]) },
 ];
 
-function startCloud() {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'e2ecloud-')), 'd.json');
-  fs.writeFileSync(file, JSON.stringify(CLOUD_DEVICES));
-  const proc = spawn('python3', [path.join(__dirname, 'sim', 'fake_cloud.py'), String(CLOUD_PORT), CREDS.accessId, CREDS.accessSecret, file], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const reqs = [];
-  let buf = '';
-  proc.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { reqs.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
-  return { reqs, stop: () => proc.kill() };
-}
-
 const lastPanel = (host) => [...host.toPI].reverse().find((p) => p.type === 'state');
 const viewX = (svg) => { const m = /viewBox="([-\d.]+) /.exec(svg || ''); return m ? Number(m[1]) : null; };
 const controlFor = (sim, id, test) => sim.events.find((e) => e.event === 'control' && e.id === id && test(e.dps));
@@ -50,11 +36,9 @@ const controlFor = (sim, id, test) => sim.events.find((e) => e.event === 'contro
 async function main() {
   console.log(`Running on Node ${process.version}`);
   check('tests run on the same Node as the Ajazz software (20.8.1)', process.version === 'v20.8.1', process.version);
-  fs.mkdirSync(PREVIEW_DIR, { recursive: true });
-  for (const f of fs.readdirSync(PREVIEW_DIR)) fs.unlinkSync(path.join(PREVIEW_DIR, f));
   const sim = startSim([PLUG, LAMP, BOARD, GARAGE]);
-  const cloud = startCloud();
-  const env = { TUYA_CLOUD_BASE: `http://127.0.0.1:${CLOUD_PORT}`, TUYA_SCAN_HOSTS: '127.0.0.24,127.0.0.30' };
+  const cloud = await startCloud(CLOUD_DEVICES);
+  const env = { TUYA_CLOUD_BASE: cloud.url, TUYA_SCAN_HOSTS: '127.0.0.24,127.0.0.30' };
   let host = new FakeHost({ globals: {}, env });
   try {
     check('simulated devices started', await sim.ready());
@@ -91,7 +75,7 @@ async function main() {
     host.removeKey('k-sw-a');
 
     // ---- C: the full layout (main keys + side screen)
-    const add = (ctx, action, col, row, s) => host.addKey(ctx, action, col, row, { v: 2, join: true, show: 'auto', style: 'glow', ...s });
+    const add = (ctx, action, col, row, s) => host.addKey(ctx, action, col, row, { join: true, show: 'auto', style: 'glow', ...s });
     // row 1: wide Cockpit switch (button, name, watts) + Power Use (watts + graph)
     add('sw1', 'switch', 0, 0, { deviceId: PLUG.id, label: 'Racing Cockpit' });
     add('sw2', 'switch', 1, 0, { deviceId: PLUG.id, label: 'Racing Cockpit' });
@@ -171,24 +155,24 @@ async function main() {
     await deckPng(host.deckImages(), path.join(PREVIEW_DIR, '3-whole-deck-mixed.png'), { title: 'Cockpit off, lamp blue, monitor outlet on' });
 
     // per-key look: flat + custom colour on one key, names only on another
-    host.setKeySettings('mon', { v: 2, deviceId: BOARD.id, dp: '2', label: 'Monitor', icon: 'power', show: 'icon', join: true, style: 'flat', color: '#5fd38d' });
-    host.setKeySettings('lamp', { v: 2, deviceId: LAMP.id, show: 'level', join: true, style: 'glow' });
+    host.setKeySettings('mon', { deviceId: BOARD.id, dp: '2', label: 'Monitor', icon: 'power', show: 'icon', join: true, style: 'flat', color: '#5fd38d' });
+    host.setKeySettings('lamp', { deviceId: LAMP.id, show: 'level', join: true, style: 'glow' });
     await sleep(1000);
     check('per-key "Shows" change applies straight away', /%/.test(host.textOf('lamp')), host.textOf('lamp'));
     await deckPng(host.deckImages(), path.join(PREVIEW_DIR, '4-per-key-options.png'), { title: 'Per-key options: lamp shows its level, monitor is flat green icon only' });
 
     // ---- E: checks on everything sent so far
     check(`every key image passed the quirk and readability checks (${[...host.imageCount.values()].reduce((a, b) => a + b, 0)} images)`, host.problems.length === 0, host.problems.slice(0, 10));
+    check('no key was sent the picture it had already', host.repeats === 0, host.repeats);
     const log = host.log();
     check('Access ID and Secret never appear in the log', !log.includes(CREDS.accessSecret) && !log.includes(CREDS.accessId));
-    check('no crashes in the plugin log', !/uncaughtException|unhandledRejection|render error|event error/.test(log), log.split('\n').filter((l) => /uncaught|unhandled|error/i.test(l)).slice(0, 5));
+    check('no crashes in the plugin log', !/Z error: /.test(log), log.split('\n').filter((l) => /error/i.test(l)).slice(0, 5));
 
-    // ---- F: restart with no cloud: still works from devices.json
-    const dir = host.pluginDir;
+    // ---- F: started again without the cloud: still works from devices.json
     await host.stop();
-    host = new FakeHost({ globals: {}, env: { TUYA_SCAN_HOSTS: '127.0.0.24' }, pluginDir: dir });
+    host = new FakeHost({ globals: {}, env: { TUYA_SCAN_HOSTS: '127.0.0.24' }, pluginDir: host.pluginDir });
     await host.start();
-    host.addKey('sw1', 'switch', 0, 0, { v: 2, deviceId: PLUG.id, show: 'auto', join: true });
+    host.addKey('sw1', 'switch', 0, 0, { deviceId: PLUG.id, show: 'auto', join: true });
     const relinked = await waitFor(() => {
       host.openPanel('sw1');
       host.fromPanel('sw1', { type: 'hello' });
@@ -200,6 +184,24 @@ async function main() {
     host.press('sw1');
     check('...and switches the plug', await waitFor(() => controlFor(sim, PLUG.id, () => true), 4000));
     check('no image problems after restart', host.problems.length === 0, host.problems.slice(0, 5));
+
+    // ---- G: nothing changes, nothing is sent; everything again when the software asks for it
+    host.addKey('pw', 'power', 1, 0, { deviceId: PLUG.id, show: 'watts' });
+    await sleep(2500);
+    host.events.length = 0;
+    host.toPI.length = 0;
+    await sleep(9000);
+    check('9 seconds without a change: no pictures', !host.events.some((m) => m.event === 'setImage'), host.events.map((m) => m.event));
+    check('...and nothing for the settings panel', host.toPI.length === 0, host.toPI.length);
+    host.send({ event: 'systemDidWakeUp' });
+    check('after the computer wakes up, every key is drawn again and the plug is connected again', await waitFor(() => new Set(host.events.filter((m) => m.event === 'setImage').map((m) => m.context)).size === 2, 3000)
+      && await waitFor(() => !/Connecting|Offline/.test(host.textOf('sw1')), 4000), host.textOf('sw1'));
+    host.removeKey('sw1');
+    host.removeKey('pw');
+    await sleep(300);
+    const exited = new Promise((r) => host.proc.on('exit', () => r(true)));
+    host.plugin.close();
+    check('the plugin stops when the software closes the connection', await Promise.race([exited, sleep(3000)]));
   } catch (e) {
     check('no crash in test', false, e.stack);
   } finally {
@@ -207,6 +209,8 @@ async function main() {
     sim.stop();
     cloud.stop();
   }
+  await sleep(300);
+  cleanTemp();
   process.exit(summary() ? 0 : 1);
 }
 

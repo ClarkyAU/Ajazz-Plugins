@@ -1,9 +1,14 @@
 'use strict';
-// Shared helpers for the tests.
+// Shared by the tests: checks, waiting, simulated devices and a pretend Tuya cloud. Every test program has its own UDP
+// ports, so they can run at the same time, and next to an installed plugin.
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
+
+const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'); // with tinytuya and tuya-connector-python
+const CREDS = { accessId: 'testaccessid1234', accessSecret: 'testsecret0987654321abcdef' };
 
 const results = [];
 function check(name, ok, detail) {
@@ -29,33 +34,63 @@ async function waitFor(fn, ms = 5000, step = 50) {
   return null;
 }
 
-/** Start the Python device simulator. Returns { events, send(obj), stop() }. */
-function startSim(devices, env = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuyasim-'));
-  const file = path.join(dir, 'devices.json');
-  fs.writeFileSync(file, JSON.stringify(devices));
-  const proc = spawn('python3', [path.join(__dirname, 'sim', 'tuya_sim.py'), file], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, ...env },
-  });
+const temp = [];
+const tempDir = (name) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), name));
+  temp.push(dir);
+  return dir;
+};
+const cleanTemp = () => { for (const dir of temp) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); };
+
+/** The plugin's own files log to memory and save in a temporary folder. Call this before loading them. */
+function captureLog() {
+  const lines = [], dir = tempDir('smarthome-data-');
+  const file = require.resolve('../src/log');
+  require.cache[file] = { id: file, filename: file, loaded: true, exports: { log: (m) => lines.push(m), dir } };
+  return { lines, dir };
+}
+
+/** A Python program that prints a line of JSON for everything that happens. */
+function python(script, args) {
+  const proc = spawn(PYTHON, [path.join(__dirname, 'sim', script), ...args], { stdio: ['pipe', 'pipe', 'inherit'] });
+  proc.on('error', (e) => console.log(`${PYTHON} does not start: ${e.message}`));
   const events = [];
   let buf = '';
   proc.stdout.on('data', (d) => {
-    buf += d;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i);
-      buf = buf.slice(i + 1);
-      try { events.push(JSON.parse(line)); } catch (_) { events.push({ raw: line }); }
-    }
+    const lines = (buf + d).split('\n');
+    buf = lines.pop();
+    for (const line of lines) events.push(JSON.parse(line));
   });
-  proc.stderr.on('data', (d) => process.stderr.write('[sim] ' + d));
+  return { proc, events, stop: () => proc.kill() };
+}
+
+function jsonFile(data) {
+  const file = path.join(tempDir('smarthome-test-'), 'devices.json');
+  fs.writeFileSync(file, JSON.stringify(data));
+  return file;
+}
+
+/** Simulated devices. send({ id, dps }): switched elsewhere. send({ id, mode }): see tuya_sim.py. */
+function startSim(devices) {
+  const sim = python('tuya_sim.py', [jsonFile(devices)]);
   return {
-    events,
-    send: (obj) => proc.stdin.write(JSON.stringify(obj) + '\n'),
-    stop: () => { try { proc.kill(); } catch (_) {} },
-    ready: () => waitFor(() => events.filter((e) => e.event === 'listening').length >= devices.length, 8000),
+    ...sim,
+    send: (obj) => sim.proc.stdin.write(JSON.stringify(obj) + '\n'),
+    ready: () => waitFor(() => sim.events.filter((e) => e.event === 'listening').length >= devices.length, 15000),
   };
 }
 
-module.exports = { check, summary, sleep, waitFor, startSim };
+/** A pretend Tuya cloud. reqs: every request it got. mode({ delay, error }): how it answers from now on. */
+async function startCloud(devices) {
+  const cloud = python('fake_cloud.py', [CREDS.accessId, CREDS.accessSecret, jsonFile(devices)]);
+  const { port } = await waitFor(() => cloud.events[0], 15000) || {};
+  const url = `http://127.0.0.1:${port}`;
+  return {
+    url,
+    get reqs() { return cloud.events.slice(1); },
+    stop: cloud.stop,
+    mode: (m) => new Promise((done) => http.get(`${url}/mode?${encodeURIComponent(JSON.stringify(m))}`, (res) => res.resume().on('end', done))),
+  };
+}
+
+module.exports = { CREDS, check, summary, sleep, waitFor, tempDir, cleanTemp, captureLog, startSim, startCloud };

@@ -3,21 +3,24 @@
 Fake Tuya cloud for tests. Checks every request's signature with Tuya's own
 tuya-connector-python signing code, and answers with a small device list.
 
-  python3 fake_cloud.py <port> <access_id> <access_secret> <devices.json>
+  python3 fake_cloud.py <access_id> <access_secret> <devices.json>
 
-Prints one JSON line per request: {"path":..,"sign_ok":true,...}
+Prints {"port": n}, and then one JSON line per request: {"path":..,"sign_ok":true,...}
+GET /mode?{"delay": seconds, "error": {"code": .., "msg": ..}} changes how it answers
+requests for the device list from then on, and {"refuse": true} makes every command fail.
 """
 import hashlib
 import hmac
 import json
 import sys
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qsl
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qsl, unquote
 
 from tuya_connector import TuyaOpenAPI
 
-PORT, ACCESS_ID, SECRET, DEVFILE = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+ACCESS_ID, SECRET, DEVFILE = sys.argv[1:4]
+MODE = {}
 DEVICES = json.load(open(DEVFILE))
 TOKEN = "faketoken123456"
 UID = "ay1234567890abcdef"
@@ -65,7 +68,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def handle_any(self, method):
+        global MODE
         u = urlparse(self.path)
+        if u.path == "/mode":
+            MODE = json.loads(unquote(u.query))
+            return self.reply({})
         params = dict(parse_qsl(u.query, keep_blank_values=True))
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
@@ -84,6 +91,10 @@ class Handler(BaseHTTPRequestHandler):
         if with_token and self.headers.get("access_token") != TOKEN:
             return self.reply({"success": False, "code": 1010, "msg": "token invalid"})
         if p == "/v1.0/iot-01/associated-users/devices":
+            mode = MODE
+            time.sleep(mode.get("delay", 0))
+            if "error" in mode:
+                return self.reply({"success": False, **mode["error"]})
             devs = []
             for d in DEVICES:
                 item = {k: v for k, v in d.items() if k not in ("dps", "spec", "hide_key")}
@@ -101,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             if p == f"/v1.0/iot-03/devices/{d['id']}/status":
                 return self.reply({"success": True, "result": [{"code": k, "value": v} for k, v in d.get("cloud_status", {}).items()]})
             if p == f"/v1.0/iot-03/devices/{d['id']}/commands":
+                if MODE.get("refuse"):
+                    return self.reply({"success": False, "code": 2008, "msg": "command or value not support"})
                 return self.reply({"success": True, "result": True})
             if p == f"/v1.0/devices/{d['id']}":
                 return self.reply({"success": True, "result": {"id": d["id"], "local_key": d.get("local_key")}})
@@ -113,4 +126,6 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_any("POST")
 
 
-HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+out({"port": server.server_port})
+server.serve_forever()

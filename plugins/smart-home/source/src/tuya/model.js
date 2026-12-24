@@ -1,7 +1,6 @@
 'use strict';
-// Turns a Tuya device record + its data point list into what the keys need:
-// what kind of thing it is, which data point switches it, power reading,
-// brightness and colour.
+// Turns a Tuya device record and its data point list into what the keys need: what kind of thing it is, which data point
+// switches it, power reading, brightness and colour.
 
 const LIGHT_CATS = new Set(['dj', 'dd', 'fwd', 'xdd', 'dc', 'tyndj', 'gyd', 'fsd', 'sxd', 'tgq', 'tgkg']);
 const PLUG_CATS = new Set(['cz', 'pc', 'wkcz']);
@@ -75,7 +74,6 @@ function describe(raw, spec) {
     key: raw.local_key || '',
     category,
     product: raw.product_name || '',
-    model: raw.model || '',
     kind,
     switches: light && light.switchDp && !switches.some((x) => x.dp === light.switchDp)
       ? [{ dp: light.switchDp, code: 'switch_led', label: 'Light' }, ...switches]
@@ -83,7 +81,6 @@ function describe(raw, spec) {
     light,
     power,
     cloudCodes: Object.fromEntries(Object.entries(s).map(([dp, it]) => [dp, it && it.code]).filter(([, c]) => c)),
-    sub: !!raw.sub,
   };
 }
 
@@ -118,7 +115,7 @@ function guessSpec(category, raw) {
   const s = { 1: { code: 'switch_1', type: 'Boolean' } };
   if (PLUG_CATS.has(category)) s[19] = { code: 'cur_power', type: 'Integer', values: { scale: 1, unit: 'W' } };
   // Use the cloud's current status to spot extra outlets.
-  for (const st of (raw && raw.status) || []) {
+  for (const st of raw.status || []) {
     const m = /^switch_(\d+)$/.exec(st.code || '');
     if (m && Number(m[1]) > 1 && Number(m[1]) < 10) s[m[1]] = { code: st.code, type: 'Boolean' };
   }
@@ -216,6 +213,8 @@ function brightnessDps(dev, dps, pct) {
   return out;
 }
 
+const dimmable = (dev) => !!(dev.light && (dev.light.brightDp || dev.light.colourDp));
+
 function powerWatts(dev, dps) {
   if (!dev.power) return null;
   const v = dps[dev.power.dp];
@@ -258,6 +257,5 @@ function dpsToCloudCommands(dev, dps) {
 }
 
 module.exports = {
-  describe, lightState, brightnessDps, powerWatts, parseColour, formatColour, hsvToRgb,
-  cloudStatusToDps, dpsToCloudCommands,
+  describe, lightState, brightnessDps, dimmable, powerWatts, parseColour, cloudStatusToDps, dpsToCloudCommands,
 };

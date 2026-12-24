@@ -1,5 +1,5 @@
 {
-  "version": "2.1.0",
-  "sha256": "605674698e926105a846a3052c4c967ca0a6dc4a02451bca5b4da31d94d8d20c",
-  "notes": "New Update button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong."
+  "version": "2.2.0",
+  "sha256": "afd3c9c7719623f59c44990934632a897b5ee2fc8a1cda70124f68bc6e1020df",
+  "notes": "Much lighter: a key is only drawn again when it looks different, memory use is lower, and the plugin does nothing while its keys aren't on the open page."
 }

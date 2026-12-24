@@ -2,16 +2,8 @@
 // Checks cloud sign-in, device list (incl. local keys) and request signing
 // against a fake Tuya cloud that verifies signatures with Tuya's own
 // tuya-connector-python code.
-const { spawn } = require('child_process');
-const path = require('path');
-const fs = require('fs');
-const os = require('os');
-const { TuyaCloud } = require('../src/tuya/cloud');
+const { CREDS, check, summary, sleep, startCloud, captureLog, cleanTemp } = require('./helpers');
 const model = require('../src/tuya/model');
-const { check, summary, waitFor, sleep } = require('./helpers');
-
-const ID = 'testaccessid1234', SECRET = 'testsecret0987654321abcdef';
-const PORT = 18099;
 
 const PLUG_SPEC = {
   category: 'cz',
@@ -48,25 +40,18 @@ const DEVICES = [
 ];
 
 (async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fakecloud-'));
-  fs.writeFileSync(path.join(dir, 'd.json'), JSON.stringify(DEVICES));
-  const proc = spawn('python3', [path.join(__dirname, 'sim', 'fake_cloud.py'), String(PORT), ID, SECRET, path.join(dir, 'd.json')], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const reqs = [];
-  let buf = '';
-  proc.stdout.on('data', (d) => {
-    buf += d;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) { reqs.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
-  });
-  await sleep(800);
+  const fake = await startCloud(DEVICES);
+  process.env.TUYA_CLOUD_BASE = fake.url;
+  captureLog();
+  const { TuyaCloud } = require('../src/tuya/cloud');
   try {
     // wrong secret
-    const bad = new TuyaCloud({ accessId: ID, accessSecret: 'nope', baseUrl: `http://127.0.0.1:${PORT}` });
+    const bad = new TuyaCloud({ ...CREDS, accessSecret: 'nope', region: 'auto' });
     let err = null;
     try { await bad.connect(); } catch (e) { err = e; }
     check('wrong Access Secret gives a clear message', err && err.kind === 'auth' && /wrong/i.test(err.message), err && err.message);
 
-    const cloud = new TuyaCloud({ accessId: ID, accessSecret: SECRET, baseUrl: `http://127.0.0.1:${PORT}` });
+    const cloud = new TuyaCloud({ ...CREDS, region: 'auto' });
     await cloud.connect();
     check('signs in and gets a token', cloud.token === 'faketoken123456');
     const list = await cloud.listDevices();
@@ -85,7 +70,9 @@ const DEVICES = [
 
     const st = await cloud.status(plug.id);
     check('cloud status maps back to data points', JSON.stringify(model.cloudStatusToDps(plug, st)) === JSON.stringify({ 1: true, 19: 1184 }), model.cloudStatusToDps(plug, st));
-    try { await cloud.command(plug.id, model.dpsToCloudCommands(plug, { 1: false })); } catch (e) { console.log("POST reqs:", JSON.stringify(reqs.filter((r) => r.method === "POST"))); throw e; }
+    await cloud.command(plug.id, model.dpsToCloudCommands(plug, { 1: false }));
+    await sleep(100);
+    const { reqs } = fake;
     const post = reqs.find((r) => r.method === 'POST');
     check('cloud command is sent with the right code', post && JSON.parse(post.body).commands[0].code === 'switch_1' && JSON.parse(post.body).commands[0].value === false, post);
     const signed = reqs.filter((r) => r.path !== '/v1.0/token' || r.sign_ok);
@@ -103,7 +90,9 @@ const DEVICES = [
   } catch (e) {
     check('no crash', false, e.stack);
   } finally {
-    proc.kill();
+    fake.stop();
   }
+  await sleep(300);
+  cleanTemp();
   process.exit(summary() ? 0 : 1);
 })();

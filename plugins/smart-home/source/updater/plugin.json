@@ -4,14 +4,14 @@
   "name": "Smart Home",
   "repoFolder": "smart-home",
   "versionFile": "manifest.json",
-  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "plugin/assets", "propertyInspector/index.html"],
+  "needs": ["manifest.json", "plugin/index.js", "plugin/assets", "propertyInspector/index.html", "plugin/update.exe"],
   "keep": ["devices.json", "plugin.log", "plugin.log.old", "migration-backup"],
   "result": "update-result.json",
   "release": {
     "built": "dist",
     "code": "plugin",
     "panel": "propertyInspector",
-    "installer": "installer",
-    "testEnv": { "TUYA_CLOUD_BASE": "http://127.0.0.1:9" }
+    "testEnv": { "TUYA_CLOUD_BASE": "http://127.0.0.1:9" },
+    "old": { "files": ["plugin/update.ps1"] }
   }
 }

@@ -1,104 +1,77 @@
 'use strict';
-// Builds the installable plugin folder:
-//   dist/com.clarkyau.smarthome.sdPlugin/
-//     manifest.json, en.json, README.txt
-//     plugin/index.js      (everything bundled with esbuild)
-//     plugin/assets/       (renderer + fonts)
-//     propertyInspector/   (settings panel)
-//     static/              (action icons, drawn by the plugin's own renderer)
-// updater/release.js makes the zips, with the files in installer/ next to it.
-
+// Builds dist/com.clarkyau.smarthome.sdPlugin: the plugin in one plugin/index.js, resvg and the fonts next to it, the
+// settings panel, the manifest and the icons (drawn by the plugin's own renderer). updater/release.js makes the zips.
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const raster = require('../src/raster');
+const R = require('../src/render');
+const { BUNDLE, addUpdater } = require('../updater/release');
 
 const ROOT = path.resolve(__dirname, '..');
-const DEF = require('../plugin-files/actions');
-const UUID = DEF.id;
-const OUT = path.join(ROOT, 'dist', `${UUID}.sdPlugin`);
+const VERSION = require('../package.json').version;
+const ID = 'com.clarkyau.smarthome', NAME = 'Smart Home';
+const OUT = path.join(ROOT, 'dist', `${ID}.sdPlugin`);
+const DESCRIPTION = 'Control Smart Life / Tuya Wi-Fi plugs, switches and lights (Arlec Grid Connect, Brilliant, Mirabella and more) straight over your home network.';
 
-function copyDir(src, dst) {
-  fs.mkdirSync(dst, { recursive: true });
-  for (const f of fs.readdirSync(src)) {
-    const s = path.join(src, f), d = path.join(dst, f);
-    if (fs.statSync(s).isDirectory()) copyDir(s, d);
-    else fs.copyFileSync(s, d);
-  }
-}
+const bolt = [[0.12, -1], [-0.55, 0.12], [-0.02, 0.12], [-0.14, 1], [0.55, -0.16], [0.02, -0.16]].map(([x, y]) => `${(72 + x * 34).toFixed(1)},${(62 + y * 34).toFixed(1)}`).join(' ');
+const amber = R.rgb(R.AMBER);
+// id, name, tooltip, icon
+const ACTIONS = [
+  ['setup', 'Setup', 'Your Tuya account. Shows the connection status. Press to open Tuya (not set up yet) or to reconnect.', R.icon('home', 72, 70, 40, R.AMBER)],
+  ['switch', 'Switch', 'Turn a smart plug or switch on and off. Keys side by side for the same device join into one display.', R.icon('power', 72, 76, 34, R.AMBER)],
+  ['light', 'Light', "Turn a smart light on and off. Glows in the bulb's own colour.", R.icon('bulb', 72, 74, 42, [255, 196, 110], true, 0.8)],
+  ['brightness', 'Brightness', 'Light brightness. One key steps 25/50/75/100%. Keys side by side make a slider: each key jumps to its level.',
+    `<rect x="20" y="58" width="104" height="22" rx="11" fill="rgb(46,46,56)"/><rect x="20" y="58" width="68" height="22" rx="11" fill="${amber}"/>${R.text(72, 118, '60%', 30, R.TEXT, 700)}`],
+  ['power', 'Power Use', 'Live watts from a plug with an energy meter. Keys side by side add a graph.',
+    `<polygon points="${bolt}" fill="${amber}" fill-opacity="0.18" stroke="${amber}" stroke-width="4.9" stroke-linejoin="round"/>${R.text(72, 126, 'W', 30, R.TEXT, 700)}`],
+];
 
-function writeManifest() {
-  const actions = DEF.actions.map((a) => ({
-    UUID: `${DEF.id}.${a.key}`,
-    Name: a.name,
-    Tooltip: a.tooltip,
-    Icon: `static/${a.key}.png`,
-    States: [{ Image: `static/${a.key}.png`, TitleAlignment: 'bottom', FontSize: '10', ShowTitle: false }],
-    Controllers: [],
-    Settings: {},
-    DisableAutomaticStates: true,
-    SupportedInMultiActions: false,
-    UserTitleEnabled: false,
-    VisibleInActionsList: true,
-    PropertyInspectorPath: 'propertyInspector/index.html',
-  }));
-  const manifest = {
-    Actions: actions,
+async function main() {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  for (const dir of ['plugin', 'static']) fs.mkdirSync(path.join(OUT, dir), { recursive: true });
+  esbuild.buildSync({ ...BUNDLE, entryPoints: [path.join(ROOT, 'src', 'index.js')], outfile: path.join(OUT, 'plugin', 'index.js') });
+  fs.cpSync(path.join(ROOT, 'src', 'assets'), path.join(OUT, 'plugin', 'assets'), { recursive: true });
+  fs.cpSync(path.join(ROOT, 'propertyInspector'), path.join(OUT, 'propertyInspector'), { recursive: true });
+
+  await raster.init();
+  const icon = (name, drawing) => fs.writeFileSync(path.join(OUT, 'static', `${name}.png`), raster.toPng(R.svgDoc(R.backdrop({ color: R.AMBER, glow: 0.8, cy: 72 }) + drawing)));
+  icon('plugin', R.icon('plug', 72, 72, 40, R.AMBER, true));
+  for (const [id, , , drawing] of ACTIONS) icon(id, drawing);
+
+  const json = (file, data) => fs.writeFileSync(path.join(OUT, file), JSON.stringify(data, null, 2) + '\n');
+  json('manifest.json', {
+    Actions: ACTIONS.map(([id, Name, Tooltip]) => ({
+      UUID: `${ID}.${id}`,
+      Name,
+      Tooltip,
+      Icon: `static/${id}.png`,
+      States: [{ Image: `static/${id}.png`, TitleAlignment: 'bottom', FontSize: '10', ShowTitle: false }],
+      Controllers: [],
+      Settings: {},
+      DisableAutomaticStates: true,
+      SupportedInMultiActions: false,
+      UserTitleEnabled: false,
+      VisibleInActionsList: true,
+      PropertyInspectorPath: 'propertyInspector/index.html',
+    })),
     SDKVersion: 1,
     Author: 'clarkyau',
-    Name: DEF.name,
+    Name: NAME,
     Icon: 'static/plugin.png',
     CodePathWin: 'plugin/index.js',
-    Description: DEF.description,
-    Category: DEF.name,
+    Description: DESCRIPTION,
+    Category: NAME,
     CategoryIcon: 'static/plugin.png',
-    Version: DEF.version,
+    Version: VERSION,
     URL: 'https://iot.tuya.com/',
     OS: [{ Platform: 'windows', MinimumVersion: '10' }],
     Software: { MinimumVersion: '3.10.188.226' },
     Nodejs: { Version: '20' },
-  };
-  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  const en = { Name: DEF.name, Description: DEF.description, Category: DEF.name };
-  for (const a of DEF.actions) en[`${DEF.id}.${a.key}`] = { Name: a.name, Tooltip: a.tooltip };
-  fs.writeFileSync(path.join(OUT, 'en.json'), JSON.stringify(en, null, 2));
-}
-
-async function main() {
-  fs.rmSync(path.join(ROOT, 'dist'), { recursive: true, force: true });
-  fs.mkdirSync(path.join(OUT, 'plugin'), { recursive: true });
-
-  await esbuild.build({
-    entryPoints: [path.join(ROOT, 'src', 'index.js')],
-    bundle: true,
-    platform: 'node',
-    target: 'node20',
-    format: 'cjs',
-    outfile: path.join(OUT, 'plugin', 'index.js'),
-    external: ['bufferutil', 'utf-8-validate'],
-    logLevel: 'warning',
-    legalComments: 'inline',
   });
-
-  // The handover code for the old plugin folder (see src/bridge.js)
-  await esbuild.build({
-    entryPoints: [path.join(ROOT, 'src', 'bridge.js')],
-    bundle: true, platform: 'node', target: 'node20', format: 'cjs',
-    outfile: path.join(OUT, 'plugin', 'bridge.js'),
-    external: ['bufferutil', 'utf-8-validate'], logLevel: 'warning',
-  });
-
-  copyDir(path.join(ROOT, 'src', 'assets'), path.join(OUT, 'plugin', 'assets'));
-  copyDir(path.join(ROOT, 'propertyInspector'), path.join(OUT, 'propertyInspector'));
-  fs.copyFileSync(path.join(ROOT, 'plugin-files', 'README.txt'), path.join(OUT, 'README.txt'));
-  writeManifest();
-  require('../updater/release').addUpdater(OUT);
-
-  // Action icons
-  const { makeIcons } = require('./make-icons');
-  await makeIcons(path.join(OUT, 'static'));
-
-  const manifest = JSON.parse(fs.readFileSync(path.join(OUT, 'manifest.json'), 'utf8'));
-  console.log(`Built ${manifest.Name} ${manifest.Version} -> ${path.relative(ROOT, OUT)}`);
+  json('en.json', { Name: NAME, Description: DESCRIPTION, Category: NAME, ...Object.fromEntries(ACTIONS.map(([id, Name, Tooltip]) => [`${ID}.${id}`, { Name, Tooltip }])) });
+  addUpdater(OUT);
+  console.log(`Built ${VERSION} -> ${OUT}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

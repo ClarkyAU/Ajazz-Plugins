@@ -2,6 +2,21 @@
 
 Newest first.
 
+## 2.2.0 - 24 Dec 2026
+
+- Much lighter: a key is only drawn again when it looks different, memory use is lower, and the plugin does nothing while its keys aren't on the open page.
+- Pictures were sent to the deck every 2 seconds, also when nothing had changed (about 60 a minute for two keys). Now they are sent only when they are different.
+- The picture engine starts with the first picture, and Windows no longer starts extra threads for looking up internet addresses.
+- Looking for devices on the network stops as soon as every device on your keys is connected.
+- Fixed: a device that sent its first message before the device list was known was not found until the plugin started again.
+- Fixed: after a command that failed, a key could show the wrong state. Any message from a device counted as "done", and quick presses put back an old value.
+- Fixed: changing or forgetting the account while the device list was being fetched could use the old account, or stop with an error.
+- Fixed: a name being typed in the settings panel could be overwritten, and devices on no key were shown as "Looking on network".
+- Fixed: a very long name without spaces ran off the key.
+- Coming back to a page shows "Connecting" for a moment, no longer "Offline" in red.
+- A failed refresh is one clear line in the log.
+- Removed: moving over from the first version (`dev.smarthome.tuya`), `install.bat`, `uninstall.bat` and the PowerShell scripts for them. The Ajazz Plugin Store and the Update button install the plugin.
+
 ## 2.1.0 - 24 Dec 2026
 
 - New **Update** button in the settings of every key: it checks GitHub for a new version and installs it, and puts the old version back if anything goes wrong.

@@ -5,11 +5,10 @@
 //    whitespace at the edge of a <tspan> (the software strips it)
 //  - drawing (sent along in tests): no text under 19 px, and every piece of
 //    text sits fully inside its own key
-const path = require('path');
 const { PNG } = require('pngjs');
 const raster = require('../src/raster');
 
-raster.init(path.join(__dirname, '..', 'src', 'assets'));
+raster.init();
 
 function checkDataUrl(url) {
   const problems = [];
@@ -54,8 +53,6 @@ const unescape = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&
 /** Check the drawing behind a key image. */
 function checkSvg(svg) {
   const problems = [];
-  const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
-  const x0 = vb ? Number(vb[1]) : 0;
   const re = /<text([^>]*)>([^<]*)<\/text>/g;
   let m;
   while ((m = re.exec(svg))) {
@@ -76,7 +73,6 @@ function checkSvg(svg) {
     const kx = keyIndex * 172;
     if (left < kx - 0.5 || right > kx + 144.5) problems.push(`text "${str}" crosses a key edge (${left.toFixed(1)}..${right.toFixed(1)} vs key ${kx}..${kx + 144})`);
     if (y - size * 0.78 < -0.5 || y + size * 0.22 > 144.5) problems.push(`text "${str}" runs off the top/bottom (y ${y}, ${size}px)`);
-    void x0;
   }
   return problems;
 }

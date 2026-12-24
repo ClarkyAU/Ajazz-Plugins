@@ -4,14 +4,12 @@ const fs = require('fs');
 const path = require('path');
 const raster = require('../src/raster');
 
-raster.init(path.join(__dirname, '..', 'src', 'assets'));
-
 /**
  * keys: Map "col,row" -> image (svg string or data URL)
  * opts: { cols, rows, title, caption }
  */
 async function deckPng(keys, file, opts = {}) {
-  await raster.init(path.join(__dirname, '..', 'src', 'assets'));
+  await raster.init();
   // AKP153E: 5x3 main keys plus a 3-key side screen (column 5).
   const cols = opts.cols || 6, rows = opts.rows || 3;
   const K = 144, G = 28, P = 36, SIDE = 56;
@@ -35,7 +33,7 @@ async function deckPng(keys, file, opts = {}) {
     }
   }
   if (cols > 5) body += `<rect x="${xOf(5) - SIDE / 2 - G / 2 - 2}" y="${top - 6}" width="4" height="${rows * K + (rows - 1) * G + 12}" rx="2" fill="rgb(44,44,50)"/>`;
-  if (opts.caption) body += `<text x="${P}" y="${H - 22}" font-family="${raster.FONT}" font-size="20" font-weight="500" fill="rgb(150,150,160)">${raster.esc(opts.caption)}</text>`;
+  if (opts.caption) body += `<text x="${P}" y="${H - 22}" font-family="${raster.FONT}" font-size="20" font-weight="600" fill="rgb(150,150,160)">${raster.esc(opts.caption)}</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}">${body}</svg>`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, raster.toPng(svg, W));

@@ -145,7 +145,7 @@
 (function () {
   'use strict';
   var DEFAULT_GLOBALS = { accessId: '', accessSecret: '', region: 'auto', keyLayout: 'auto' };
-  var DEFAULT_KEY = { v: 2, deviceId: '', dp: '', show: 'auto', join: true, label: '', icon: 'auto', color: '', style: 'glow', press: 'none' };
+  var DEFAULT_KEY = { deviceId: '', dp: '', show: 'auto', join: true, label: '', icon: 'auto', color: '', style: 'glow', press: 'none' };
   var NAMES = { setup: 'Setup', 'switch': 'Switch', light: 'Light', brightness: 'Brightness', power: 'Power Use' };
   var SHOWS = {
     setup: [['auto', 'Automatic'], ['status', 'Connection status'], ['devices', 'Number of devices']],
@@ -161,166 +161,147 @@
     brightness: 'Automatic: level on the first key, a slider across the rest. Each slider key jumps to its own level.',
     power: 'Automatic: watts on the first key, a graph across the rest. Neighbouring Graph keys share one graph.'
   };
-  var LINK = { local: ['Home network', 'ok'], cloud: ['Cloud', ''], searching: ['Looking on network…', ''], connecting: ['Connecting…', ''], offline: ['Offline', 'bad'], nokey: ['No key', 'bad'] };
+  var LINK = { local: ['Home network', 'ok'], cloud: ['Cloud', ''], searching: ['Looking on network…', ''], connecting: ['Connecting…', ''], offline: ['Offline', 'bad'], nokey: ['No key', 'bad'], unused: ['Not on a key', ''] };
 
-  var socket = null, uuid = null, action = null, kind = '';
+  var socket = null, uuid = null, action = null, kind = 'switch';
   var G = Object.assign({}, DEFAULT_GLOBALS);
   var K = Object.assign({}, DEFAULT_KEY);
   var state = { devices: [], account: { state: 'none', message: 'Not set up yet' }, hasCreds: false, setupVisible: false };
   var $ = function (id) { return document.getElementById(id); };
+  var each = function (selector, fn) { document.querySelectorAll(selector).forEach(fn); };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   function send(obj) { if (socket && socket.readyState === 1) socket.send(JSON.stringify(obj)); }
   function toPlugin(payload) { send({ event: 'sendToPlugin', action: action, context: uuid, payload: payload }); }
   function saveKey() { send({ event: 'setSettings', context: uuid, payload: K }); }
   var gTimer = null;
   function saveGlobals() {
-    toPlugin({ type: 'globals', settings: { accessId: G.accessId, accessSecret: G.accessSecret, region: G.region, keyLayout: G.keyLayout } });
+    toPlugin({ type: 'globals', settings: G });
     clearTimeout(gTimer);
     gTimer = setTimeout(function () { send({ event: 'setGlobalSettings', context: uuid, payload: G }); }, 250);
   }
 
-  function suits(d) {
-    if (kind === 'light') return d.isLight;
-    if (kind === 'brightness') return d.dimmable;
-    if (kind === 'power') return d.hasPower;
-    return true;
-  }
+  // Only touch what is different: an open list would close, and a name being typed would be lost.
+  function show(id, yes) { $(id).classList.toggle('hidden', !yes); }
+  function html(id, code) { var el = $(id); if (el.told !== code) { el.told = code; el.innerHTML = code; } }
+  function value(id, v) { var el = $(id); if (el.value !== v && document.activeElement !== el) el.value = v; }
+  function list(id, code, v) { html(id, code); if ($(id).value !== v) $(id).value = v; }
+  function option(v, text, disabled) { return '<option value="' + esc(v) + '"' + (disabled ? ' disabled' : '') + '>' + esc(text) + '</option>'; }
+  function lit(selector, v) { each(selector, function (b) { b.classList.toggle('on', b.dataset.v === v); }); }
 
   // ---------- this key
-  function renderKey() {
-    var isSetup = kind === 'setup';
-    document.querySelectorAll('.for-setup').forEach(function (el) { el.classList.toggle('hidden', !isSetup); });
-    document.querySelectorAll('.for-device').forEach(function (el) { el.classList.toggle('hidden', isSetup); });
-    $('needSetup').classList.toggle('hidden', isSetup || state.hasCreds || (state.devices || []).length > 0);
+  function suits(d) { return kind === 'light' ? d.isLight : kind === 'brightness' ? d.dimmable : kind === 'power' ? d.hasPower : true; }
 
-    var shows = SHOWS[kind] || SHOWS['switch'];
-    var sh = $('show'); sh.innerHTML = '';
-    shows.forEach(function (o) { sh.add(new Option(o[1], o[0])); });
-    sh.value = shows.some(function (o) { return o[0] === K.show; }) ? K.show : 'auto';
-    $('showHint').textContent = SHOW_HINT[kind] || '';
+  function renderKey() {
+    var isSetup = kind === 'setup', devs = state.devices;
+    each('.for-setup', function (el) { el.classList.toggle('hidden', !isSetup); });
+    each('.for-device', function (el) { el.classList.toggle('hidden', isSetup); });
+    show('needSetup', !isSetup && !state.hasCreds && !devs.length);
+
+    var shows = SHOWS[kind];
+    list('show', shows.map(function (o) { return option(o[0], o[1]); }).join(''), shows.some(function (o) { return o[0] === K.show; }) ? K.show : 'auto');
+    $('showHint').textContent = SHOW_HINT[kind];
     $('joinHint').textContent = isSetup ? 'Setup keys side by side join up too.' : 'Keys side by side for the same device join into one display.';
-    $('iconRow').classList.toggle('hidden', !(kind === 'switch' || kind === 'light'));
-    $('pressRow').classList.toggle('hidden', kind !== 'power');
-    document.querySelectorAll('.seg[data-key]').forEach(function (seg) {
+    show('iconRow', kind === 'switch' || kind === 'light');
+    show('pressRow', kind === 'power');
+    each('.seg[data-key]', function (seg) {
       var key = seg.dataset.key;
-      var v = key === 'join' ? (K.join === false ? 'no' : 'yes') : K[key];
-      seg.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
+      lit('.seg[data-key="' + key + '"] button', key === 'join' ? (K.join === false ? 'no' : 'yes') : K[key]);
     });
     if (isSetup) return;
 
-    var sel = $('device'), devs = state.devices || [];
-    sel.innerHTML = '';
-    var fits = devs.filter(suits), others = devs.filter(function (d) { return !suits(d); });
-    if (!devs.length) {
-      sel.add(new Option(state.hasCreds ? 'No devices yet: check the Setup key' : 'Set up the Setup key first', ''));
-      sel.disabled = true;
-    } else {
-      sel.disabled = false;
-      sel.add(new Option('Choose a device…', ''));
-      fits.forEach(function (d) { sel.add(new Option(d.name + (d.product ? '  (' + d.product + ')' : ''), d.id)); });
+    var dev = devs.filter(function (d) { return d.id === K.deviceId; })[0], choices;
+    if (devs.length) {
+      choices = option('', 'Choose a device…') + devs.filter(suits).map(function (d) { return option(d.id, d.name + (d.product ? '  (' + d.product + ')' : '')); }).join('');
+      var others = devs.filter(function (d) { return !suits(d); });
       if (others.length) {
-        var g = document.createElement('optgroup');
-        g.label = kind === 'power' ? 'No power meter' : kind === 'light' ? 'Not lights' : 'Not dimmable';
-        others.forEach(function (d) { var o = new Option(d.name, d.id); o.disabled = true; g.appendChild(o); });
-        sel.appendChild(g);
+        choices += '<optgroup label="' + (kind === 'power' ? 'No power meter' : kind === 'light' ? 'Not lights' : 'Not dimmable') + '">'
+          + others.map(function (d) { return option(d.id, d.name, true); }).join('') + '</optgroup>';
       }
-      if (K.deviceId && !devs.some(function (d) { return d.id === K.deviceId; })) sel.add(new Option('(device no longer in your account)', K.deviceId));
-      sel.value = K.deviceId || '';
-    }
-    var dev = devs.filter(function (d) { return d.id === K.deviceId; })[0];
+      if (K.deviceId && !dev) choices += option(K.deviceId, '(device no longer in your account)');
+    } else choices = option('', state.hasCreds ? 'No devices yet: check the Setup key' : 'Set up the Setup key first');
+    list('device', choices, devs.length ? K.deviceId : '');
+    $('device').disabled = !devs.length;
+
     var outlets = dev && kind !== 'brightness' ? dev.switches : [];
-    $('outletRow').classList.toggle('hidden', !(outlets && outlets.length > 1));
-    var os = $('outlet'); os.innerHTML = '';
-    (outlets || []).forEach(function (o) { os.add(new Option(o.label, o.dp)); });
-    if (outlets && outlets.length) os.value = K.dp && outlets.some(function (o) { return o.dp === K.dp; }) ? K.dp : outlets[0].dp;
-    $('label').value = K.label || '';
+    show('outletRow', outlets.length > 1);
+    if (outlets.length) list('outlet', outlets.map(function (o) { return option(o.dp, o.label); }).join(''), outlets.some(function (o) { return o.dp === K.dp; }) ? K.dp : outlets[0].dp);
+    value('label', K.label);
     $('label').placeholder = dev ? dev.name : 'Device name';
-    var custom = !!K.color;
-    document.querySelectorAll('#colorMode button').forEach(function (b) { b.classList.toggle('on', (b.dataset.v === 'custom') === custom); });
-    $('keyColor').classList.toggle('hidden', !custom);
-    $('keyColor').value = K.color || '#ffb448';
+    lit('#colorMode button', K.color ? 'custom' : 'auto');
+    show('keyColor', K.color);
+    value('keyColor', K.color || '#ffb448');
     $('identify').disabled = !dev;
   }
 
-  $('device').onchange = function () { K.deviceId = $('device').value; K.dp = ''; saveKey(); renderKey(); };
-  $('outlet').onchange = function () { K.dp = $('outlet').value; saveKey(); };
-  $('show').onchange = function () { K.show = $('show').value; saveKey(); };
-  $('label').onchange = function () { K.label = $('label').value.trim(); saveKey(); };
+  $('device').onchange = function () { K.deviceId = this.value; K.dp = ''; saveKey(); renderKey(); };
+  $('outlet').onchange = function () { K.dp = this.value; saveKey(); };
+  $('show').onchange = function () { K.show = this.value; saveKey(); };
+  $('label').onchange = function () { K.label = this.value.trim(); saveKey(); };
+  $('keyColor').onchange = function () { K.color = this.value; saveKey(); };
   $('colorMode').onclick = function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    K.color = b.dataset.v === 'custom' ? (K.color || '#ffb448') : '';
+    if (!e.target.dataset.v) return;
+    K.color = e.target.dataset.v === 'custom' ? K.color || '#ffb448' : '';
     saveKey(); renderKey();
   };
-  $('keyColor').onchange = function () { K.color = $('keyColor').value; saveKey(); };
-  document.querySelectorAll('.seg[data-key]').forEach(function (seg) {
+  each('.seg[data-key]', function (seg) {
     seg.onclick = function (e) {
-      var b = e.target.closest('button'); if (!b) return;
-      var key = seg.dataset.key;
-      K[key] = key === 'join' ? b.dataset.v === 'yes' : b.dataset.v;
+      var v = e.target.dataset.v; if (!v) return;
+      K[seg.dataset.key] = seg.dataset.key === 'join' ? v === 'yes' : v;
       saveKey(); renderKey();
     };
   });
-  $('identify').onclick = function () { if (K.deviceId) toPlugin({ type: 'identify', deviceId: K.deviceId }); };
+  $('identify').onclick = function () { toPlugin({ type: 'identify', deviceId: K.deviceId }); };
 
-  // ---------- setup key: account
+  // ---------- setup key: account and devices
   function renderAccount() {
-    var a = state.account || {};
-    $('dot').className = 'dot ' + (a.state || '');
-    $('message').textContent = a.message || '';
-    $('message').className = 'msg' + (a.state === 'error' || a.state === 'expired' ? ' err' : '');
-    $('accountTag').textContent = a.state === 'ok' ? 'Connected' : a.state === 'working' ? 'Connecting…' : a.state === 'error' || a.state === 'expired' ? 'Problem' : '';
-    if (document.activeElement !== $('accessId')) $('accessId').value = G.accessId || '';
+    var a = state.account, problem = a.state === 'error' || a.state === 'expired';
+    $('dot').className = 'dot ' + a.state;
+    $('message').textContent = a.message;
+    $('message').className = 'msg' + (problem ? ' err' : '');
+    $('accountTag').textContent = a.state === 'ok' ? 'Connected' : a.state === 'working' ? 'Connecting…' : problem ? 'Problem' : '';
     $('accessSecret').placeholder = G.accessSecret ? '•••••••• saved (type to replace)' : 'From iot.tuya.com';
-    $('region').value = G.region || 'auto';
     $('refresh').disabled = !G.accessId || !G.accessSecret || a.state === 'working';
     $('connect').disabled = a.state === 'working';
-    $('keyLayout').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === (G.keyLayout || 'auto')); });
+    lit('#keyLayout button', G.keyLayout);
   }
+  function working(message) { state.account = { state: 'working', message: message }; renderAccount(); }
   $('connect').onclick = function () {
     G.accessId = $('accessId').value.trim();
-    var sec = $('accessSecret').value.trim();
-    if (sec) G.accessSecret = sec;
-    $('accessSecret').value = '';
+    G.accessSecret = $('accessSecret').value.trim() || G.accessSecret;
     G.region = $('region').value;
-    state.account = { state: 'working', message: 'Connecting to the Tuya cloud…' };
-    renderAccount(); saveGlobals();
-    setTimeout(function () { toPlugin({ type: 'refresh' }); }, 400);
+    $('accessSecret').value = '';
+    working('Connecting to the Tuya cloud…');
+    saveGlobals();
+    toPlugin({ type: 'refresh' });
   };
   $('accessSecret').onkeydown = function (e) { if (e.key === 'Enter') $('connect').click(); };
-  $('refresh').onclick = function () { state.account = { state: 'working', message: 'Fetching your devices…' }; renderAccount(); toPlugin({ type: 'refresh' }); };
-  $('signout').onclick = function () { G.accessId = ''; G.accessSecret = ''; $('accessId').value = ''; $('accessSecret').value = ''; saveGlobals(); renderAccount(); };
+  $('refresh').onclick = function () { working('Fetching your devices…'); toPlugin({ type: 'refresh' }); };
+  $('signout').onclick = function () { G.accessId = G.accessSecret = $('accessId').value = $('accessSecret').value = ''; saveGlobals(); renderAccount(); };
   $('help').onclick = function () { $('helpSteps').classList.toggle('hidden'); };
-  $('openTuya').onclick = function () { toPlugin({ type: 'openUrl', url: 'https://iot.tuya.com/' }); };
-  $('keyLayout').onclick = function (e) { var b = e.target.closest('button'); if (!b) return; G.keyLayout = b.dataset.v; saveGlobals(); renderAccount(); };
+  $('openTuya').onclick = function () { toPlugin({ type: 'openTuya' }); };
+  $('keyLayout').onclick = function (e) { if (e.target.dataset.v) { G.keyLayout = e.target.dataset.v; saveGlobals(); renderAccount(); } };
 
   function renderDevices() {
-    var ul = $('devList'); ul.innerHTML = '';
-    var devs = state.devices || [];
-    $('devCount').textContent = devs.length ? String(devs.length) : '';
-    if (!devs.length) { var li0 = document.createElement('li'); li0.innerHTML = '<span class="nm" style="color:var(--muted)">No devices yet</span>'; ul.appendChild(li0); return; }
-    devs.forEach(function (d) {
-      var li = document.createElement('li');
-      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = d.name;
-      var sm = document.createElement('small'); sm.textContent = (d.product || d.kind) + (d.hasPower ? ' · power meter' : ''); nm.appendChild(sm);
-      var lk = document.createElement('span'); var l = LINK[d.link] || ['Not on a key', ''];
-      lk.className = 'lk ' + l[1];
-      lk.textContent = l[0] + (d.link === 'local' && d.ip ? ' · ' + d.ip + (d.version ? ' v' + d.version : '') : '');
-      if (!d.link || d.link === 'offline') lk.textContent = d.ip ? l[0] : 'Not on a key';
-      li.appendChild(nm); li.appendChild(lk); ul.appendChild(li);
-    });
+    $('devCount').textContent = state.devices.length || '';
+    html('devList', state.devices.map(function (d) {
+      var l = LINK[d.link];
+      return '<li><span class="nm">' + esc(d.name) + '<small>' + esc(d.product || d.kind) + (d.hasPower ? ' · power meter' : '') + '</small></span><span class="lk ' + l[1] + '">'
+        + l[0] + (d.link === 'local' ? ' · ' + esc(d.ip + ' v' + d.version) : '') + '</span></li>';
+    }).join('') || '<li><span class="nm" style="color:var(--muted)">No devices yet</span></li>');
   }
 
-  function renderAll() { renderKey(); renderAccount(); renderDevices(); }
+  function render() { renderKey(); if (kind === 'setup') { renderAccount(); renderDevices(); } }
 
   var updateRow = UpdateRow($('updateRow'), 'Smart Home', toPlugin);
 
-  window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, appInfo, actionInfo) {
+  window.connectElgatoStreamDeckSocket = window.connectSocket = function (port, inUUID, registerEvent, appInfo, actionInfo) {
+    var info = typeof actionInfo === 'string' ? JSON.parse(actionInfo) : actionInfo;
     uuid = inUUID;
-    var info = {};
-    try { info = typeof actionInfo === 'string' ? JSON.parse(actionInfo) : (actionInfo || {}); } catch (e) {}
-    action = info.action || null;
-    kind = String(action || '').split('.').pop();
-    K = Object.assign({}, DEFAULT_KEY, (info.payload && info.payload.settings) || {});
-    $('thisKey').textContent = NAMES[kind] ? '· ' + NAMES[kind] : '';
+    action = info.action;
+    kind = action.split('.').pop();
+    K = Object.assign({}, DEFAULT_KEY, info.payload && info.payload.settings);
+    $('thisKey').textContent = '· ' + NAMES[kind];
+    render();
     socket = new WebSocket('ws://127.0.0.1:' + port);
     socket.onopen = function () {
       send({ event: registerEvent, uuid: uuid });
@@ -329,24 +310,21 @@
       toPlugin({ type: 'hello' });
     };
     socket.onmessage = function (e) {
-      var msg; try { msg = JSON.parse(e.data); } catch (err) { return; }
+      var msg = JSON.parse(e.data), p = msg.payload || {};
       if (msg.event === 'didReceiveGlobalSettings') {
-        var s = (msg.payload && msg.payload.settings) || {};
-        G = Object.assign({}, s);
-        Object.keys(DEFAULT_GLOBALS).forEach(function (k) { if (G[k] === undefined || G[k] === null) G[k] = DEFAULT_GLOBALS[k]; });
-        renderAll();
+        var s = p.settings || {};
+        Object.keys(DEFAULT_GLOBALS).forEach(function (k) { G[k] = s[k] || DEFAULT_GLOBALS[k]; });
+        value('accessId', G.accessId);
+        value('region', G.region);
       } else if (msg.event === 'didReceiveSettings') {
-        K = Object.assign({}, DEFAULT_KEY, (msg.payload && msg.payload.settings) || {});
-        renderKey();
-      } else if (msg.event === 'sendToPropertyInspector' && msg.payload && msg.payload.type === 'state') {
-        state = msg.payload;
-        renderAll();
-        updateRow.show(state.update);
-      }
+        K = Object.assign({}, DEFAULT_KEY, p.settings);
+      } else if (msg.event === 'sendToPropertyInspector' && p.type === 'state') {
+        state = p;
+        updateRow.show(p.update);
+      } else return;
+      render();
     };
   };
-  window.connectSocket = window.connectElgatoStreamDeckSocket;
-  renderAll();
 })();
 </script>
 </body>

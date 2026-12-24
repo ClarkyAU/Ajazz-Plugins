@@ -16,6 +16,11 @@ devices.json: [{"id": "...", "key": "16 chars", "ip": "127.0.0.11",
 Prints JSON lines on stdout: {"event":"control","id":..,"dps":{..}} so tests
 can see what the plugin sent. Reads lines on stdin to change state, as if the
 device was switched from Google Home: {"id": "...", "dps": {"1": true}}
+{"id": "...", "mode": m} changes how it takes commands from then on:
+  "normal"   does it, answers and reports the new value
+  "ignore"   does nothing
+  "report"   does it and reports the new value, without an answer
+  "answer"   does it and answers, without a report
 """
 import hmac
 import json
@@ -35,6 +40,7 @@ from tinytuya.core.crypto_helper import AESCipher
 from tinytuya.core.udp_helper import udpkey
 
 LOCK = threading.Lock()
+UDP = [int(p) for p in os.environ["SMARTHOME_TEST_UDP"].split(",")]  # 3.1, 3.3 and 3.4, 3.5
 
 
 def out(obj):
@@ -54,6 +60,7 @@ class Device:
         self.port = cfg.get("port", 6668)
         self.clients = []
         self.seq = 100
+        self.mode = "normal"
 
     # ---------------------------------------------------------- framing
     def pack(self, conn, cmd, payload, retcode=0):
@@ -151,12 +158,14 @@ class Device:
                 sock.sendall(self.pack(conn, CT.CONTROL_NEW, self.json_payload({"devId": self.id, "dps": self.dps}, False)))
                 return
             out({"event": "control", "id": self.id, "cmd": cmd, "dps": dps, "request": req})
-            changed = {}
-            for k, val in dps.items():
-                self.dps[str(k)] = val
-                changed[str(k)] = val
-            sock.sendall(self.pack(conn, cmd, b""))
-            self.push(changed)
+            if self.mode == "ignore":
+                return
+            changed = {str(k): val for k, val in dps.items()}
+            self.dps.update(changed)
+            if self.mode != "report":
+                sock.sendall(self.pack(conn, cmd, b""))
+            if self.mode != "answer":
+                self.push(changed)
             return
         out({"event": "unknown", "id": self.id, "cmd": cmd})
 
@@ -246,11 +255,11 @@ class Device:
         raw = json.dumps(info).encode()
         if self.version == "3.5":
             msg = TuyaMessage(0, CT.UDP_NEW, 0, raw, 0, True, H.PREFIX_6699_VALUE, True)
-            return pack_message(msg, hmac_key=udpkey), 7000
+            return pack_message(msg, hmac_key=udpkey), UDP[2]
         enc = AESCipher(udpkey).encrypt(raw, use_base64=False, pad=True)
         cmd = CT.BOARDCAST_LPV34 if self.version == "3.4" else CT.UDP_NEW
         msg = TuyaMessage(0, cmd, 0, struct.pack(">I", 0) + enc, 0, True, H.PREFIX_55AA_VALUE, False)
-        return pack_message(msg), 6667
+        return pack_message(msg), UDP[1]
 
 
 def broadcaster(devices, target):
@@ -276,6 +285,10 @@ def stdin_loop(devices):
         try:
             req = json.loads(line)
             d = by_id[req["id"]]
+            if "mode" in req:
+                d.mode = req["mode"]
+                out({"event": "mode", "id": d.id, "mode": d.mode})
+                continue
             changed = {str(k): v for k, v in req["dps"].items()}
             d.dps.update(changed)
             d.push(changed)

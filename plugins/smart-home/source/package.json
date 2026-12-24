@@ -1,6 +1,6 @@
 {
   "name": "com.clarkyau.smarthome",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "description": "Smart Home (Tuya / Smart Life / Grid Connect) plugin for the Ajazz Stream Dock software",
   "scripts": {
@@ -13,7 +13,6 @@
     "ws": "8.18.0"
   },
   "devDependencies": {
-    "@resvg/resvg-js": "2.6.2",
     "esbuild": "0.24.0",
     "node": "20.8.1",
     "pngjs": "^7.0.0"
