@@ -1,5 +1,5 @@
 {
-  "storeVersion": "1.1.0",
+  "storeVersion": "1.2.0",
   "plugins": [
     { "id": "bambu-monitor", "name": "Bambu Monitor", "what": "Bambu Lab printer status, temperatures, filament and controls", "folder": "com.clarkyau.bambumonitor.sdPlugin", "zip": "com.clarkyau.bambumonitor" },
     { "id": "icue-battery", "name": "iCUE Battery", "what": "Real battery percentage of a Corsair headset", "folder": "com.clarkyau.icuebattery.sdPlugin", "zip": "com.clarkyau.icuebattery" },

@@ -16,6 +16,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using AjazzPlugins;
 
 [assembly: AssemblyTitle("Ajazz Plugin Store")]
 [assembly: AssemblyProduct("Ajazz Plugin Store")]
@@ -170,7 +171,7 @@ namespace AjazzPluginStore
 
     public sealed class StoreModel : Model
     {
-        sealed class Job { public Row Row; public bool Remove; public string Dir; }
+        sealed class Job { public Row Row; public bool Remove; public Package Package; }
 
         readonly Store store;
         readonly List<Job> queue = new List<Job>();
@@ -404,7 +405,7 @@ namespace AjazzPluginStore
             adding = true;
             Changed();
             try { await store.TryAsync(repo); }
-            catch (Exception e) { store.Log(repo.Key + ": " + e); repoProblem = e is StoreException ? e.Message : "GitHub can't be reached. Check your internet connection."; }
+            catch (Exception e) { store.Log(repo.Key + ": " + e); repoProblem = e is PluginException ? e.Message : "GitHub can't be reached. Check your internet connection."; }
             adding = false;
             if (repoProblem != null) { Changed(); return; }
             newRepo = "";
@@ -451,21 +452,21 @@ namespace AjazzPluginStore
                     var group = queue.ToList();
                     queue.Clear();
                     await Task.WhenAll(group.Select(DownloadAsync));
-                    foreach (var job in group.Where(j => j.Dir != null))
+                    foreach (var job in group.Where(j => j.Package != null))
                     {
                         job.Row.Work(job.Remove ? "Removing" : "Installing");
                         string problem = null;
                         try
                         {
                             var j = job;
-                            await Task.Run(() => { store.CloseSoftware(); store.Run(j.Row.Plugin, j.Dir, j.Remove); });
+                            await Task.Run(() => { store.Run(j.Row.Plugin, j.Package, j.Remove); });
                             if (!job.Remove) installed++;
                         }
                         catch (Exception e) { problem = Problem(e); failed++; }
                         job.Row.Finish(problem, problem != null ? null : job.Remove ? "Removed." : "Installed.");
                         Update();
                     }
-                    failed += group.Count(j => j.Dir == null);
+                    failed += group.Count(j => j.Package == null);
                     if (queue.Count == 0) await Task.Run(() => { store.CleanUp(); store.OpenSoftware(); });
                 }
             }
@@ -479,7 +480,7 @@ namespace AjazzPluginStore
         {
             job.Row.Work("Downloading");
             string problem = null;
-            try { job.Dir = await store.DownloadAsync(job.Row.Plugin); job.Row.Work(Row.Waiting); }
+            try { job.Package = await store.DownloadAsync(job.Row.Plugin); job.Row.Work(Row.Waiting); }
             catch (Exception e) { problem = Problem(e); }
             if (problem != null) job.Row.Finish(problem, null);
         }
@@ -487,7 +488,7 @@ namespace AjazzPluginStore
         string Problem(Exception e)
         {
             store.Log(e.ToString());
-            return e is StoreException ? e.Message : "That did not work: " + e.Message;
+            return e is PluginException ? e.Message : "That did not work: " + e.Message;
         }
     }
 

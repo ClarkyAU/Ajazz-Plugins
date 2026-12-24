@@ -7,7 +7,7 @@ A small Windows program that installs, updates and removes the plugins in this r
 - Everything it shows comes from GitHub each time it opens: the list, the versions and the downloads. A new plugin or version shows up without a new download of the store.
 - Click a plugin for what is new, its settings page on GitHub and Remove.
 - Each download's checksum is compared with the plugin's `latest.json` before anything is installed.
-- It runs the plugin's own installer, so saved files are kept the same way. The Ajazz software closes once and opens again, however many plugins you pick.
+- Saved files of a plugin are kept when it is updated. If something goes wrong, the old version stays. The Ajazz software closes once and opens again, however many plugins you pick.
 - What it did in its last run is in `%TEMP%\AjazzPluginStore.log`.
 
 ## Settings
@@ -38,7 +38,7 @@ plugins/<id>/releases/<zip>-<version>.zip
 
 ## The Windows warning
 
-The program isn't signed (a certificate costs money every year), so Windows may say "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. If you'd rather not, install the plugins from their zips as the main [README](../README.md) describes.
+The program isn't signed (a certificate costs money every year), so Windows may say "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
 
 ## Adding a plugin to the store
 
@@ -54,14 +54,25 @@ The program isn't signed (a certificate costs money every year), so Windows may 
 | `versionFile`, `installedFile` | only if the version is not in `manifest.json`: the file with `Version`, and a file that is there when it is installed |
 
 2. Add its picture, 144 x 144, as `icons/<id>.png`.
-3. The zip needs an `install.bat` and an `uninstall.bat` that run a `.ps1` with `-PluginsDir` and `-NoRestart`, like the other plugins.
+3. Next to the `.sdPlugin` folder, the zip needs a `plugin.json`, which says how to install it. Plugins that use the [shared updater](../shared/updater/README.md) have one already:
+
+```
+{
+  "folder": "com.you.plugin.sdPlugin",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js"],     files a complete download has
+  "keep": ["settings.json"]                          what the plugin saves in its own folder
+}
+```
+
+   A patch for a plugin from the Ajazz store also has `patch`, see [the Soundpad patch](../plugins/soundpad/source/updater/plugin.json).
 4. Run the tests (below). They install and remove every plugin in the list.
 
 New versions of a plugin need nothing here: the store reads its `latest.json`.
 
 ## Changing the program
 
-It is C# in `source/`, built with the compiler that comes with Windows:
+It is C# in `source/`, and `shared/updater/PluginFolder.cs` for installing and removing, built with the compiler that comes with Windows:
 
 ```
 powershell -ExecutionPolicy Bypass -File source\build.ps1         # makes AjazzPluginStore.exe

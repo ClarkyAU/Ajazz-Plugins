@@ -150,7 +150,7 @@ static class StoreTest
     {
         var settings = new Settings(SettingsFile);
         settings.PluginsDir = dir ?? plugins;
-        return new StoreModel(new Store(settings, source ?? url, "^" + software + "$"));
+        return new StoreModel(new Store(settings, source ?? url, new AjazzPlugins.Software("^" + software + "$")));
     }
     static Row Find(StoreModel m, string id) { return m.Rows.First(r => r.Plugin.Id == id); }
     static string All(StoreModel m) { return string.Join("; ", m.Rows.Select(r => r.Name + "=" + (r.Plugin.Installed ?? "-") + (r.Failed ? "(" + r.Line + ")" : ""))); }
@@ -260,7 +260,13 @@ static class StoreTest
         File.WriteAllText(Path.Combine(store, "manifest.json"), File.ReadAllText(Path.Combine(store, "manifest.json")).Replace("\"SoundpadPlugin.exe\"", "\"SomethingNew.exe\""));
         soundpad = Find(m, "soundpad");
         soundpad.Act.Execute(null);
+        // A release that holds another plugin.
+        Row moza = Find(m, "moza-r5-work-mode"), mouse = Find(m, "mouse-info");
+        changed[Mine + "plugins/moza-r5-work-mode/releases/" + moza.Plugin.Zip + "-" + moza.Plugin.Latest + ".zip"] = File.ReadAllBytes(Path.Combine(repo, @"plugins\mouse-info\releases\" + mouse.Plugin.Zip + "-" + mouse.Plugin.Latest + ".zip"));
+        moza.Plugin.Sha256 = mouse.Plugin.Sha256;
+        moza.Act.Execute(null);
         await m.Current;
+        Check(moza.Failed && moza.Line.Contains("another plugin") && !Directory.Exists(Path.Combine(plugins, mouse.Plugin.Folder)) && !Directory.Exists(Path.Combine(plugins, moza.Plugin.Folder)), "a download that holds another plugin is not installed", moza.Line);
         Check(truenas.Failed && truenas.Line.Contains("damaged") && !Directory.Exists(Path.Combine(plugins, truenas.Plugin.Folder)), "a damaged download is not installed", truenas.Line);
         Check(soundpad.Failed && soundpad.Line.StartsWith("This version of the Soundpad plugin is different"), "when an installer refuses, its reason is shown", soundpad.Line);
         Thread.Sleep(1500);
@@ -286,11 +292,13 @@ static class StoreTest
         Picture(m, "10-no-internet");
     }
 
+    static string MouseInfo { get { return Regex.Match(File.ReadAllText(Path.Combine(repo, @"plugins\mouse-info\latest.json")), "\"version\": \"([^\"]+)").Groups[1].Value; } }
+
     // Another repo with a plugin of its own, and one that pretends to be a newer Mouse Info.
     static void MakeOtherRepo()
     {
         byte[] zip;
-        using (var from = ZipFile.OpenRead(Path.Combine(repo, @"plugins\mouse-info\releases\com.clarkyau.mouseinfo-1.4.0.zip")))
+        using (var from = ZipFile.OpenRead(Path.Combine(repo, @"plugins\mouse-info\releases\com.clarkyau.mouseinfo-" + MouseInfo + ".zip")))
         using (var bytes = new MemoryStream())
         {
             using (var to = new ZipArchive(bytes, ZipArchiveMode.Create, true))
@@ -310,8 +318,8 @@ static class StoreTest
         changed[Other + "store/catalog.json"] = Encoding.UTF8.GetBytes(@"{""plugins"":[
             {""id"":""hello"",""name"":""Hello Key"",""what"":""Says hello"",""folder"":""com.someone.hello.sdPlugin"",""zip"":""com.someone.hello""},
             {""id"":""fake"",""name"":""Better Mouse Info"",""what"":""Not from ClarkyAU"",""folder"":""com.clarkyau.mouseinfo.sdPlugin"",""zip"":""fake""}]}");
-        changed[Other + "plugins/hello/latest.json"] = Encoding.UTF8.GetBytes(@"{""version"":""1.4.0"",""sha256"":""" + sha + @"""}");
-        changed[Other + "plugins/hello/releases/com.someone.hello-1.4.0.zip"] = zip;
+        changed[Other + "plugins/hello/latest.json"] = Encoding.UTF8.GetBytes(@"{""version"":""" + MouseInfo + @""",""sha256"":""" + sha + @"""}");
+        changed[Other + "plugins/hello/releases/com.someone.hello-" + MouseInfo + ".zip"] = zip;
         changed[Other + "plugins/fake/latest.json"] = Encoding.UTF8.GetBytes(@"{""version"":""99.0.0"",""sha256"":""" + sha + @"""}");
         changed[Other + "store/icons/hello.png"] = File.ReadAllBytes(Path.Combine(repo, @"store\icons\smart-home.png"));
         changed["Someone/Broken/HEAD/store/catalog.json"] = Encoding.UTF8.GetBytes("<html>");
@@ -348,7 +356,7 @@ static class StoreTest
 
         await Add(m, "https://github.com/Someone/More-Plugins");
         Check(m.Repos.Count == 2 && m.RepoProblem == null && m.NewRepo == "" && m.Rows.Count() == 10 && Find(m, "hello").From == "Someone/More-Plugins", "another repo's plugins are added to the list", m.RepoProblem + " " + All(m));
-        Check(Find(m, "mouse-info").Plugin.Latest == "1.4.0" && m.Rows.All(r => r.Plugin.Id != "fake") && m.Repos[1].About.StartsWith("1 plugin, 1 left out"), "it can't pass its own plugin off as an update of yours", m.Repos[1].About);
+        Check(Find(m, "mouse-info").Plugin.Latest == MouseInfo && m.Rows.All(r => r.Plugin.Id != "fake") && m.Repos[1].About.StartsWith("1 plugin, 1 left out"), "it can't pass its own plugin off as an update of yours", m.Repos[1].About);
         Picture(m, "21-settings");
         Check(Visible<System.Windows.Shapes.Path>(window).Count(p => p.Data != null && p.ActualWidth > 0) >= 4, "the sidebar has its icons");
         var boxes = Visible<System.Windows.Controls.CheckBox>(window).ToList();
@@ -375,7 +383,7 @@ static class StoreTest
 
         Find(m, "hello").Act.Execute(null);
         await m.Current;
-        Check(Find(m, "hello").Plugin.Installed == "1.4.0", "a plugin from another repo installs", All(m));
+        Check(Find(m, "hello").Plugin.Installed == MouseInfo, "a plugin from another repo installs", All(m));
         Find(m, "hello").Remove.Execute(null);
         Find(m, "hello").RemoveNow.Execute(null);
         await m.Current;

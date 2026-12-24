@@ -9,7 +9,7 @@ $refs = 'System.dll', 'System.Core.dll', 'System.Net.Http.dll', 'System.IO.Compr
 $options = @('/nologo', '/optimize+', '/codepage:65001', '/warnaserror+', '/platform:anycpu', "/out:$Out", "/win32icon:$here\app.ico", "/win32manifest:$here\app.manifest",
     "/resource:$here\Window.xaml,Window.xaml", "/resource:$here\app.ico,app.ico") + ($refs | ForEach-Object { "/r:$net\$_" })
 $options += if ($Test) { '/target:exe', '/main:StoreTest', "$here\test\StoreTest.cs" } else { '/target:winexe', '/main:AjazzPluginStore.Program' }
-& "$net\csc.exe" $options "$here\Store.cs" "$here\Settings.cs" "$here\Window.cs"
+& "$net\csc.exe" $options "$here\Store.cs" "$here\Settings.cs" "$here\Window.cs" "$here\..\..\shared\updater\PluginFolder.cs"
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 if ($Test) { & $Out (Resolve-Path "$here\..\.."); exit $LASTEXITCODE }
 Write-Host "Built $Out ($([math]::Round((Get-Item $Out).Length / 1KB)) KB)"
