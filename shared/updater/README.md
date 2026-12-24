@@ -6,7 +6,7 @@ Each plugin has its own copy in `source/updater/`, so its source zip is complete
 
 | File | What it does |
 |---|---|
-| `update.js` | In the plugin: reads `latest.json` on `main` (20 seconds after the start, then daily), downloads the zip when the button is pressed, and checks its sha256. |
+| `update.js` | In the plugin: reads `latest.json` on `main` (20 seconds after the start, then daily). When the button is pressed, it reads that file again, so you always get the newest version, downloads the zip and checks its sha256. |
 | `web.js` | Downloads over HTTPS without the four helper threads that Node's `fetch` and address lookup start. Plugins use its `lookup` for their own connections. |
 | `Update.cs` | `update.exe`, built with the C# compiler that is part of Windows. Runs from a temporary folder, so it outlives the plugin. Unpacks the zip and checks that it is this plugin and version. Then closes the Ajazz software, installs the new version and opens the software again. |
 | `PluginFolder.cs` | Installs and removes a plugin: copies the new version next to the old one, carries the saved files over and swaps the folders, so a failure leaves the old version working. The [store](../../store) is built with the same file. |

@@ -69,12 +69,15 @@ async function main() {
     now: release('now', CURRENT, { old: config.release.old }), // as it is published
     plain: release('plain', CURRENT),
   };
+  const older = { version: '8.0.0', sha256: 'b'.repeat(64), notes: '' };
+  sets.moved = { ...sets.good, says: older }; // latest.json changes between the check and the button
+  sets.lagging = { ...sets.good };
   sets.damaged.data = Buffer.concat([sets.damaged.data.subarray(0, -9), Buffer.alloc(9)]);
   const asked = [];
   const server = http.createServer((req, res) => {
     asked.push(req.url);
     const [, set, ...rest] = req.url.split('/'), s = sets[set], file = rest.join('/');
-    if (s && file === 'latest.json') return res.end(JSON.stringify(s.latest));
+    if (s && file === 'latest.json') return res.end(JSON.stringify(s.says || s.latest));
     if (s && file === `releases/${config.id}-${s.latest.version}.zip`) return res.end(s.data);
     res.statusCode = 404; res.end();
   });
@@ -149,6 +152,28 @@ async function main() {
       const off = make(dir, 'http://127.0.0.1:9/'), none = make(dir, url('unpublished'));
       await off.check(); await none.check();
       check(off.view().status === 'idle' && off.view().error === 'could not reach GitHub' && /nothing is published/.test(none.view().error), 'being offline, or nothing published yet, is reported and harmless', off.view().error + ' | ' + none.view().error);
+    },
+    async () => {
+      const dir = await install('moved'), u = make(dir, url('moved'));
+      await u.check();
+      const offered = u.view().available;
+      delete sets.moved.says; // 9.0.0 is published after the check
+      await u.install();
+      const r = await wait(dir);
+      check(offered === '8.0.0' && r && r.ok && version(dir) === '9.0.0' && !kept(dir).length, 'a version published after the check is the one that gets installed', JSON.stringify([offered, r, u.view()]));
+    },
+    async () => {
+      const dir = await install('lagging'), u = make(dir, url('lagging'));
+      await u.check();
+      sets.lagging.says = older; // GitHub answers with an old copy
+      await u.install();
+      const r = await wait(dir);
+      check(r && r.ok && version(dir) === '9.0.0', 'never one older than the button said', JSON.stringify([r, u.view()]));
+      const gone = make(await install('gone'), url('good'));
+      await gone.check();
+      gone.baseUrl = 'http://127.0.0.1:9/';
+      await gone.install();
+      check(gone.view().error === 'could not reach GitHub' && gone.view().available === '9.0.0' && intact(gone.pluginDir), 'offline when the button is pressed: nothing changes, and it can be pressed again', JSON.stringify(gone.view()));
     },
     async () => {
       // An update that was cut off between its two renames, for example by a power cut.

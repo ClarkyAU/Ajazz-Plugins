@@ -3,7 +3,8 @@
 //
 // Updates from GitHub, started only by the Update button in the settings panel.
 //   1. check():   reads latest.json (version, sha256, notes) from the repo.
-//   2. install(): downloads that version's zip and checks its sha256. A copy of
+//   2. install(): reads latest.json again, as step 1 can be a day old. Then it
+//                 downloads the newest zip and checks its sha256. A copy of
 //                 update.exe, outside the plugin folder, unpacks it and checks
 //                 it really is this plugin and version.
 //   3. update.exe closes the Stream Dock software, swaps the plugin folder and
@@ -118,11 +119,13 @@ class Updater extends EventEmitter {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* temp folder */ }
   }
 
+  async readLatest() { return parseLatest((await get(this.baseUrl + 'latest.json', 65536, 15000)).toString('utf8')); }
+
   async check() {
     if (this.status !== 'idle') return;
     this.set('checking');
     try {
-      this.latest = parseLatest((await get(this.baseUrl + 'latest.json', 65536, 15000)).toString('utf8'));
+      this.latest = await this.readLatest();
       this.checkedAt = Date.now();
       if (isNewer(this.latest.version, this.current)) this.log(`version ${this.latest.version} is available`);
       this.set('idle');
@@ -133,12 +136,15 @@ class Updater extends EventEmitter {
   }
 
   async install() {
-    const target = this.latest;
-    if (this.status !== 'idle' || !target || !isNewer(target.version, this.current)) return;
+    const offered = this.latest;
+    if (this.status !== 'idle' || !offered || !isNewer(offered.version, this.current)) return;
     this.lastFailure = '';
     this.set('downloading');
     let work = null;
     try {
+      // The newest one now, but never older than what the button says: GitHub can answer with an old copy for some minutes.
+      const now = await this.readLatest();
+      const target = this.latest = isNewer(offered.version, now.version) ? offered : now;
       const zip = await get(`${this.baseUrl}releases/${this.config.id}-${target.version}.zip`, MAX_ZIP, 120000);
       if (crypto.createHash('sha256').update(zip).digest('hex') !== target.sha256) throw new Error('the download was damaged (checksum does not match)');
       work = fs.mkdtempSync(TEMP);
