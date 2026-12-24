@@ -1,27 +1,20 @@
-"use strict";
-var fs = require("fs");
-var path = require("path");
-var MAX_BYTES = 512 * 1024;
-function createLogger(dir) {
-  const file = path.join(dir, "plugin.log");
+'use strict';
+// plugin.log in the plugin folder. Never log sign-ins, tokens or serial numbers.
+const fs = require('fs');
+const path = require('path');
+
+const dir = path.join(__dirname, '..');
+const file = path.join(dir, 'plugin.log');
+let size = 0;
+try { size = fs.statSync(file).size; } catch (_) {} // no log yet
+
+function log(message) {
+  const line = `${new Date().toISOString()} ${message}\n`;
   try {
-    fs.mkdirSync(dir, { recursive: true });
-  } catch {
-  }
-  const write = (level, args) => {
-    const line = `${(/* @__PURE__ */ new Date()).toISOString()} ${level} ${args.map((a) => a instanceof Error ? a.stack : typeof a === "object" ? JSON.stringify(a) : String(a)).join(" ")}
-`;
-    try {
-      if (fs.existsSync(file) && fs.statSync(file).size > MAX_BYTES) fs.renameSync(file, file + ".1");
-      fs.appendFileSync(file, line);
-    } catch {
-    }
-    if (process.env.BAMBU_DOCK_DEBUG) process.stderr.write(line);
-  };
-  return {
-    info: (...a) => write("INFO", a),
-    warn: (...a) => write("WARN", a),
-    error: (...a) => write("ERROR", a)
-  };
+    if (size > 512 * 1024) { fs.renameSync(file, file + '.1'); size = 0; }
+    fs.appendFileSync(file, line);
+    size += Buffer.byteLength(line);
+  } catch (_) {} // logging must never stop the plugin
 }
-module.exports = { createLogger };
+
+module.exports = { log, dir };

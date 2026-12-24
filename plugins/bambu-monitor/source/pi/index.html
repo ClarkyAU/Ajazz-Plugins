@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Bambu Monitor</title>
+<style>
+  :root { --bg: #2d2d2d; --field: #3d3d3d; --border: #4a4a4a; --text: #e6e6e6; --muted: #9a9a9a;
+          --green: #00ae42; --amber: #f5a524; --red: #f04438; --blue: #4aa3f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 12px 16px; background: var(--bg); color: var(--text);
+         font: 12px/1.4 "Segoe UI", -apple-system, system-ui, sans-serif; }
+  h2 { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
+  h2:first-child { margin-top: 2px; }
+  .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .row > label { flex: 0 0 96px; color: var(--muted); }
+  .grow { flex: 1; min-width: 0; }
+  input, select, textarea, button { font: inherit; color: var(--text); }
+  input[type=text], input[type=email], input[type=password], input[type=number], select, textarea {
+    width: 100%; background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--green); }
+  textarea { resize: vertical; min-height: 54px; font-family: Consolas, monospace; font-size: 11px; }
+  button { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: #666; }
+  button.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 8px; }
+  .msg { margin: 6px 0; padding: 6px 8px; border-radius: 4px; background: #383838; }
+  .msg.err { background: rgba(240,68,56,.15); color: #ffb4ad; }
+  .msg:empty { display: none; }
+  .status { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .hint { color: var(--muted); font-size: 11px; margin: -2px 0 8px; }
+  .hidden { display: none !important; }
+  details summary { cursor: pointer; color: var(--blue); margin: 10px 0 6px; }
+  .check { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--green); }
+  ul.printers { margin: 0 0 8px; padding-left: 18px; }
+  .notice { padding: 8px; border-radius: 4px; background: rgba(245,165,36,.14); color: #ffd79a; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div id="loading" class="hint">Loading…</div>
+
+<!-- ======================= Setup key ======================= -->
+<div id="setup" class="hidden">
+  <h2>Bambu account</h2>
+  <div class="status"><span class="dot" id="setupDot"></span><span id="setupText">Not signed in</span></div>
+
+  <div id="signedOut" class="hidden">
+    <div class="row"><label for="region">Region</label>
+      <select id="region" class="grow"><option value="global">Global (bambulab.com)</option><option value="china">China (bambulab.cn)</option></select></div>
+    <div class="row"><label for="account">Email</label><input id="account" class="grow" type="email" autocomplete="username" placeholder="Email on your Bambu account" /></div>
+    <div class="actions"><button id="emailCodeBtn" class="primary">Email me a sign-in code</button></div>
+    <div class="hint">Works for accounts created with Google or Apple too: use the same email and Bambu emails you a 6-digit code.</div>
+    <details>
+      <summary>Sign in with password</summary>
+      <div class="row"><label for="password">Password</label><input id="password" class="grow" type="password" autocomplete="current-password" /></div>
+      <div class="actions"><button id="loginBtn">Sign in</button></div>
+      <div class="hint">Only sent to Bambu (encrypted) and never saved.</div>
+    </details>
+    <details>
+      <summary>Paste a token instead</summary>
+      <div class="hint">If Bambu blocks the sign-ins above: sign in on the Bambu website, then copy the value of the <b>token</b> cookie (F12 → Application → Cookies → bambulab.com).</div>
+      <div class="actions" style="justify-content:flex-start"><button id="openSiteBtn">Open bambulab.com</button></div>
+      <textarea id="token" placeholder="Paste token"></textarea>
+      <div class="actions"><button id="tokenBtn">Use token</button></div>
+    </details>
+  </div>
+
+  <div id="needCode" class="hidden">
+    <div class="hint" id="codePrompt">Enter the code Bambu sent you.</div>
+    <div class="row"><label for="code">Code</label><input id="code" class="grow" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" /></div>
+    <div class="actions"><button id="cancelBtn">Cancel</button><button id="resendBtn">Resend</button><button id="codeBtn" class="primary">Verify</button></div>
+  </div>
+
+  <div id="signedIn" class="hidden">
+    <div class="row"><label>Account</label><div class="grow" id="accountLabel"></div></div>
+    <div class="row"><label>Printers</label><div class="grow"><ul class="printers" id="printerList"></ul></div></div>
+    <div class="actions"><button id="refreshBtn">Refresh</button><button id="logoutBtn">Sign out</button></div>
+    <div class="hint">Pressing the Setup key refreshes, or retries after an error.</div>
+  </div>
+  <div id="message" class="msg"></div>
+</div>
+
+<!-- ======================= Other keys ======================= -->
+<div id="keyPanel" class="hidden">
+  <div id="gateNotice" class="notice hidden"></div>
+  <h2 id="keyTitle">This key</h2>
+  <div class="row" id="printerRow"><label for="printer">Printer</label><select id="printer" class="grow"></select></div>
+  <div class="row"><label for="show">Shows</label><select id="show" class="grow"></select></div>
+  <div class="hint" id="showHint"></div>
+  <div id="fields"></div>
+</div>
+
+<div id="updateRow"></div>
+<script src="update-row.js"></script>
+<script src="schema.js"></script>
+<script>
+'use strict';
+const { KINDS, valueOf, resolve } = window.BAMBU_SCHEMA;
+const TITLES = { print: 'Print key', temp: 'Temperature key', filament: 'Filament key', controls: 'Controls key' };
+const DOTS = { ok: '#00ae42', warn: '#f5a524', busy: '#4aa3f0', off: '#9a9a9a', bad: '#f04438' };
+const $ = (id) => document.getElementById(id);
+let ws, uuid, action, state = null, settings = {}, drawn = '';
+
+const send = (msg) => { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); };
+const toPlugin = (payload) => send({ event: 'sendToPlugin', action, context: uuid, payload });
+const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const fullName = (d) => d.name + (d.model ? ` (${d.model})` : '');
+
+function set(key, value) {
+  settings[key] = value;
+  send({ event: 'setSettings', context: uuid, payload: settings });
+  toPlugin({ type: 'settings', settings });
+}
+function options(select, list, value) {
+  select.replaceChildren(...list.map(([v, label]) => new Option(label, v)));
+  select.value = value;
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+}
+function element(tag, props, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+
+// ---------------- Setup key
+function renderSetup(before) {
+  const { auth, setup, account, region, message, devices } = state;
+  show('signedOut', auth === 'signedOut');
+  show('needCode', auth === 'needCode' || auth === 'needTfa');
+  show('signedIn', auth === 'signedIn');
+  show('resendBtn', auth === 'needCode');
+  $('codePrompt').textContent = auth === 'needTfa' ? 'Enter the 6-digit code from your authenticator app.' : 'Enter the code Bambu emailed you.';
+  $('setupDot').style.background = DOTS[setup.level];
+  $('setupText').textContent = [setup.word, setup.name].filter(Boolean).join(' · ');
+  if (!$('account').value) $('account').value = account;
+  if (!before || before.region !== region) $('region').value = region;
+  $('accountLabel').textContent = account || 'Signed in';
+  const printers = devices.map((d) => fullName(d) + (d.online ? '' : ' · offline'));
+  $('printerList').replaceChildren(...(printers.length ? printers : [state.connected ? 'None on this account' : 'Loading…']).map((textContent) => element('li', { textContent })));
+  $('message').textContent = message;
+  $('message').className = 'msg' + (/fail|error|incorrect|expired|blocked|couldn|rejected/i.test(message) ? ' err' : '');
+  for (const button of document.querySelectorAll('#setup button')) button.disabled = false;
+}
+
+// ---------------- Other keys
+const toC = (f) => Math.round((f - 32) * 5 / 9), toF = (c) => Math.round(c * 9 / 5 + 32);
+
+function field(f, role) {
+  const value = valueOf(f, settings, role), fahrenheit = f.temp && settings.unit === 'F', hint = f.hint ? [element('div', { className: 'hint', textContent: f.hint })] : [];
+  if (f.type === 'toggle') {
+    const box = element('input', { type: 'checkbox', checked: value, onchange: () => { set(f.key, box.checked); renderKey(true); } });
+    return [element('label', { className: 'check' }, box, f.label), ...hint];
+  }
+  let input;
+  if (f.type === 'select') {
+    input = element('select', { className: 'grow', onchange: () => { set(f.key, input.value); renderKey(true); } });
+    const { pages } = state;
+    options(input, f.options !== 'pages' ? f.options : [['', !pages ? 'Loading…' : pages.length ? 'Choose a page…' : 'No pages found'], ...(pages || []).map((p) => [p.id, p.label])], value);
+  } else {
+    input = element('input', {
+      className: 'grow', type: f.type, placeholder: f.placeholder || '', value: fahrenheit && value !== '' ? toF(value) : value,
+      onchange: () => { const v = input.value.trim(); set(f.key, fahrenheit && v ? String(toC(v)) : v); },
+    });
+  }
+  return [element('div', { className: 'row' }, element('label', { textContent: f.label + (f.temp ? ` (°${fahrenheit ? 'F' : 'C'})` : '') }), input), ...hint];
+}
+
+// Drawing it again would close an open list or take away what you are typing, so not while a control is in use.
+function renderKey(force) {
+  const { kind, role, auth, hasSetupKey, devices, pages } = state, now = JSON.stringify([kind, role, auth, hasSetupKey, devices, pages, settings]);
+  if (!force && (now === drawn || document.activeElement.matches('#keyPanel select, #keyPanel input:not([type=checkbox])'))) return;
+  drawn = now;
+  $('keyTitle').textContent = TITLES[kind];
+  $('gateNotice').textContent = auth === 'signedIn' ? '' : hasSetupKey ? 'Finish the Setup key first: click it and sign in to Bambu.' : 'Add the Setup key (Bambu Monitor → Setup) and sign in there first.';
+  show('gateNotice', auth !== 'signedIn');
+  const { printer } = settings, gone = printer && !devices.some((d) => d.id === printer) ? [[printer, devices.length ? 'Printer not found' : 'Chosen printer']] : [];
+  options($('printer'), [['', devices.length ? `First printer (${fullName(devices[0])})` : 'No printers yet'], ...gone, ...devices.map((d) => [d.id, fullName(d)])], printer || '');
+  show('printerRow', devices.length > 1 || printer);
+  const { shows, hint, fields } = KINDS[kind], shown = settings.show || role.split(':')[0], name = !settings.show && role && shows.find(([id]) => id === shown);
+  options($('show'), shows, settings.show || '');
+  $('showHint').innerHTML = (name ? `Showing now: <b>${name[1]}</b>. ` : '') + hint;
+  const all = resolve(kind, settings);
+  $('fields').replaceChildren(...fields.filter((f) => !f.show || f.show(all, shown)).flatMap((f) => field(f, shown)));
+}
+$('keyPanel').addEventListener('focusout', () => setTimeout(() => renderKey()));
+
+function render(before) {
+  const setup = state.kind === 'setup';
+  show('loading', false);
+  show('setup', setup);
+  show('keyPanel', !setup);
+  if (setup) renderSetup(before);
+  else renderKey();
+}
+
+// ---------------- buttons
+$('printer').onchange = (e) => set('printer', e.target.value);
+$('show').onchange = (e) => { set('show', e.target.value); renderKey(true); };
+/** A button that sends the fields it needs; a password, code or token is not kept in the panel. */
+function button(id, type, fields = [], enterIn) {
+  $(id).onclick = () => {
+    if (id !== 'openSiteBtn') $(id).disabled = true;
+    toPlugin({ type, ...Object.fromEntries(fields.map((f) => [f, $(f).value])) });
+    for (const f of fields) if (f !== 'region' && f !== 'account') $(f).value = '';
+  };
+  if (enterIn) $(enterIn).onkeydown = (e) => { if (e.key === 'Enter') $(id).click(); };
+}
+button('emailCodeBtn', 'emailCode', ['region', 'account'], 'account');
+button('loginBtn', 'login', ['region', 'account', 'password'], 'password');
+button('codeBtn', 'code', ['code'], 'code');
+button('resendBtn', 'resendCode');
+button('cancelBtn', 'cancelLogin');
+button('openSiteBtn', 'openSite', ['region']);
+button('tokenBtn', 'token', ['region', 'account', 'token']);
+button('refreshBtn', 'refreshDevices');
+button('logoutBtn', 'logout');
+
+const updateRow = UpdateRow($('updateRow'), 'Bambu Monitor', toPlugin);
+
+window.connectElgatoStreamDeckSocket = window.connectSocket = (port, inUUID, registerEvent, info, actionInfo) => {
+  const about = JSON.parse(actionInfo);
+  uuid = inUUID;
+  action = about.action;
+  settings = about.payload.settings || {};
+  ws = new WebSocket(`ws://127.0.0.1:${port}`);
+  ws.onopen = () => {
+    send({ event: registerEvent, uuid });
+    toPlugin({ type: 'hello' });
+  };
+  ws.onmessage = ({ data }) => {
+    const { event, payload } = JSON.parse(data);
+    if (event === 'didReceiveSettings') {
+      settings = payload.settings || {};
+      if (state) render(state);
+    } else if (event === 'sendToPropertyInspector' && payload.type === 'state') {
+      const before = state;
+      state = payload;
+      if (!before) settings = state.settings;
+      render(before);
+      updateRow.show(state.update);
+    }
+  };
+};
+</script>
+</body>
+</html>

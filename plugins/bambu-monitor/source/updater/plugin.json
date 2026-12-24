@@ -4,13 +4,14 @@
   "name": "Bambu Monitor",
   "repoFolder": "bambu-monitor",
   "versionFile": "manifest.json",
-  "needs": ["manifest.json", "plugin/index.js", "plugin/update.ps1", "pi/index.html"],
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe"],
   "keep": ["pages", "images", "plugin.log", "plugin.log.1"],
   "result": "update-result.json",
   "release": {
     "built": "dist",
     "code": "plugin",
     "panel": "pi",
-    "testEnv": { "BAMBU_DOCK_TEST_PROFILES": "$TEMP/profiles", "BAMBU_DOCK_TEST_API": "http://127.0.0.1:9" }
+    "testEnv": { "BAMBU_DOCK_TEST_PROFILES": "$TEMP/profiles", "BAMBU_DOCK_TEST_API": "http://127.0.0.1:9" },
+    "old": { "files": ["plugin/update.ps1"] }
   }
 }
