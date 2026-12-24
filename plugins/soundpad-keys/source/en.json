@@ -1,6 +1,6 @@
 {
   "Name": "Soundpad Keys",
-  "Description": "Plays the sounds of your Soundpad, and brings the keys of the old Soundpad plugin over.",
+  "Description": "Plays the sounds of your Soundpad.",
   "Category": "Soundpad Keys",
   "com.clarkyau.soundpad.play": {
     "Name": "Play Sound",

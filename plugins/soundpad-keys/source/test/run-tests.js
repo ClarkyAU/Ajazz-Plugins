@@ -5,7 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
 const { WebSocketServer } = require('ws');
 const { FakeSoundpad } = require('./fake-soundpad');
-const NODE = process.env.NODE20 || process.execPath, ID = 'com.clarkyau.soundpad', OLD = 'com.hotspot.soundpad';
+const NODE = process.env.NODE20 || process.execPath, ID = 'com.clarkyau.soundpad';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0, failed = 0;
 const check = (good, what, extra) => { if (good) passed++; else failed++; console.log((good ? '  ok   ' : '  FAIL ') + what + (good ? '' : '  ' + JSON.stringify(extra))); };
@@ -17,11 +17,10 @@ const SOUNDS = () => [S('output', 'My Sounds', 'C:\\Sounds\\output.wav'), S('out
 
 let count = 0;
 // One pretend deck with the plugin and a Soundpad of its own.
-async function deck({ sounds = SOUNDS(), open = true, options, pages } = {}) {
+async function deck({ sounds = SOUNDS(), open = true, options } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'soundpad-keys-test-'));
   const dir = path.join(base, 'plugins', ID + '.sdPlugin'), pipe = `\\\\.\\pipe\\soundpad-keys-test-${process.pid}-${count++}`;
   fs.cpSync(path.join(__dirname, '..', 'build', ID + '.sdPlugin'), dir, { recursive: true });
-  for (const [name, text] of Object.entries(pages || {})) { const f = path.join(base, 'profiles', name, 'manifest.json'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); }
   const d = { base, dir, got: [], soundpad: new FakeSoundpad(pipe, sounds, options) };
   if (open) await d.soundpad.listen();
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -46,8 +45,8 @@ async function deck({ sounds = SOUNDS(), open = true, options, pages } = {}) {
   d.end = async () => { d.plugin.kill(); for (const c of wss.clients) c.terminate(); wss.close(); if (d.soundpad.server) await d.soundpad.close().catch(() => {}); await sleep(100); fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
   return d;
 }
-const old = (SoundSelect, CategorySelect, SoundIndexInput, more = {}) => ({ SoundSelect, CategorySelect, SoundIndexInput: String(SoundIndexInput), ShowTitleCheck: false, PatchName: SoundSelect, PatchIndex: String(SoundIndexInput), PatchRank: 0, ...more });
-const DOG = old('dog-bark', 'Animals', 4);
+const to = (SoundSelect, CategorySelect) => ({ SoundSelect, CategorySelect, ShowTitleCheck: false });
+const DOG = to('dog-bark', 'Animals');
 
 const TESTS = {
   async 'Playing a sound'() {
@@ -58,7 +57,7 @@ const TESTS = {
     let asked = await d.press('play');
     check(asked.join() === 'GetCategories(true, false),DoPlaySound(4)', 'the first press reads the list and plays', asked);
     const saved = await until(() => d.of('setSettings').pop());
-    check(saved && saved.payload.File === 'C:\\Sounds\\dog-bark.mp3' && saved.payload.SoundSelect === 'dog-bark' && saved.payload.PatchRank === 0, 'the key remembers the file, and keeps its other settings', saved);
+    check(saved && saved.payload.File === 'C:\\Sounds\\dog-bark.mp3' && saved.payload.SoundSelect === 'dog-bark' && saved.payload.ShowTitleCheck === false, 'the key remembers the file, and keeps its other settings', saved);
     asked = await d.press('play');
     check(asked.join() === 'GetSoundlist(4, 4),DoPlaySound(4)', 'the next press asks for that one place only', asked);
     check(d.of('setSettings').length === 1 && !d.of('setState').length && !d.of('setImage').length && !d.of('setTitle').length, 'nothing is sent to the deck that did not change', d.got);
@@ -85,10 +84,10 @@ const TESTS = {
 
   async 'Sounds with the same name, and strange names'() {
     const d = await deck({ options: { chunk: 7 } });
-    const cases = [['first', old('output', 'My Sounds', 1), 'DoPlaySound(1)'], ['second', old('output', 'My Sounds', 3, { PatchRank: 1 }), 'DoPlaySound(3)'], ['other category', old('output', 'Music', 9), 'DoPlaySound(9)'], ['the category tells which', { SoundSelect: 'output', CategorySelect: 'Music' }, 'DoPlaySound(9)'],
-      ['an old category', old('dog-bark', 'Gone', 4), 'DoPlaySound(4)'], ['a copy that is gone', old('output', 'My Sounds', 3, { PatchRank: 7 }), 'DoPlaySound(1)'], ['a rank of another sound', old('output', 'My Sounds', 3, { PatchName: 'x', PatchRank: 1 }), 'DoPlaySound(1)'],
-      ['by file', { SoundSelect: 'output', CategorySelect: 'My Sounds', File: 'd:\\music\\OUTPUT.mp3' }, 'DoPlaySound(9)'], ['an apostrophe', old('It\'s a song', 'Music', 6), 'DoPlaySound(6)'], ['& " and <', old('Tom & "Jerry" <3', 'Music', 7), 'DoPlaySound(7)'],
-      ['other alphabets, in pieces', old('Мелодия ü 我的', 'Music', 8), 'DoPlaySound(8)'], ['a space too many', old(' cat-meow ', 'Animals', 5), 'DoPlaySound(5)']];
+    const cases = [['first', to('output', 'My Sounds'), 'DoPlaySound(1)'], ['second, by file', { ...to('output', 'My Sounds'), File: 'C:\\Sounds\\output.mp3' }, 'DoPlaySound(3)'], ['other category', to('output', 'Music'), 'DoPlaySound(9)'],
+      ['an old category', to('dog-bark', 'Gone'), 'DoPlaySound(4)'],
+      ['by file', { SoundSelect: 'output', CategorySelect: 'My Sounds', File: 'd:\\music\\OUTPUT.mp3' }, 'DoPlaySound(9)'], ['an apostrophe', to('It\'s a song', 'Music'), 'DoPlaySound(6)'], ['& " and <', to('Tom & "Jerry" <3', 'Music'), 'DoPlaySound(7)'],
+      ['other alphabets, in pieces', to('Мелодия ü 我的', 'Music'), 'DoPlaySound(8)'], ['a space too many', to(' cat-meow ', 'Animals'), 'DoPlaySound(5)']];
     for (const [what, settings, want] of cases) {
       d.key('play', settings, what);
       const asked = await d.press('play', what);
@@ -112,7 +111,7 @@ const TESTS = {
     const order = d.soundpad.asked.slice(n).filter((a) => /^Do/.test(a)).map((a) => a.slice(2, 4)).join('');
     check(order === 'PlSt'.repeat(5) && d.soundpad.status === 'STOPPED', 'tapped five times quickly: every stop comes after its play', order);
 
-    d.key('play', DOG); d.key('play', old('cat-meow', 'Animals', 5), 'two'); d.key('stop', {});
+    d.key('play', DOG); d.key('play', to('cat-meow', 'Animals'), 'two'); d.key('stop', {});
     n = d.soundpad.asked.length;
     for (const [does, c] of [['play', 'play'], ['play', 'two'], ['play', 'play'], ['stop', 'stop'], ['play', 'two']]) d.down(does, c);
     await until(() => d.soundpad.asked.slice(n).filter((a) => /^Do/.test(a)).length === 5);
@@ -148,7 +147,7 @@ const TESTS = {
     d.up('record');
     await until(() => !d.soundpad.recording);
     check(!d.soundpad.recording && d.of('setState', 'record').pop().payload.state === 0, 'and stops when it is let go');
-    d.down('play', 'multi', { settings: old('cat-meow', 'Animals', 5), isInMultiAction: true });
+    d.down('play', 'multi', { settings: to('cat-meow', 'Animals'), isInMultiAction: true });
     check(await until(() => d.soundpad.playing === 'cat-meow'), 'in a multi-action a key plays without appearing first');
     d.key('play', { ...DOG, ShowTitleCheck: true }, 'name');
     check(await until(() => d.of('setTitle', 'name').length === 1 && d.of('setTitle', 'name')[0].payload.title === 'dog-bark'), 'the sound\'s name can be on the key');
@@ -204,68 +203,6 @@ const TESTS = {
     await d.end();
   },
 
-  async 'Moving keys from the old plugin'() {
-    // As the Ajazz software writes a page: 4 spaces, and any text in titles.
-    const page = (actions) => JSON.stringify({ Actions: Object.fromEntries(actions.map(([UUID, Settings, Title], i) => [`${i},0`, { ActionID: 'id' + i, Name: 'x', Settings, State: 0, States: [{ Image: 'Images/sound', Title: Title || '' }, { Image: 'own.png' }], UUID }])), Name: 'Soundboard ü 我' }, null, 4);
-    const pages = {
-      'A.sdProfile': page([[OLD + 'play', DOG, 'DOG "2"'], [OLD + 'stop', {}], ['com.hotspot.streamdock.page.next', {}]]),
-      'A.sdProfile/profiles/B.sdProfile': page([[OLD + 'play', old('output', 'My Sounds', 3, { PatchRank: 1 }), 'com.hotspot.soundpadplay'], [OLD + 'playrand', {}], [OLD + 'pause', {}], [OLD + 'recordptt', {}], [OLD + 'remove', { SoundIndexInput: '3' }], [OLD + 'loadsoundlist', {}]]),
-      'C.sdProfile': page([['com.clarkyau.bambumonitor.temp', {}]]),
-    };
-    const d = await deck({ pages });
-    const read = (name) => fs.readFileSync(path.join(d.base, 'profiles', name, 'manifest.json'), 'utf8');
-    const result = async () => { const f = path.join(d.dir, 'moved.json'); await until(() => fs.existsSync(f), 10000); await sleep(100); const r = JSON.parse(fs.readFileSync(f, 'utf8')); fs.rmSync(f); return r; };
-    d.key('stop', {});
-    d.send('propertyInspectorDidAppear', 'stop', 'stop');
-    let s = await d.state((p) => p.moved);
-    check(s && s.moved.old === 6 && s.moved.oldPages === 2 && s.moved.mine === 0 && !s.moved.last && !s.moved.canGoBack, 'counts the old keys on all pages', s && s.moved);
-
-    // One page can't be written: none may change.
-    const pagesAre = () => Object.keys(pages).every((p) => read(p) === pages[p]);
-    let locked = path.join(d.base, 'profiles', 'A.sdProfile', 'manifest.json');
-    fs.chmodSync(locked, 0o444);
-    const { Moving } = require('../src/move');
-    const names = require('../src/move').NAMES.flat();
-    const exe = (way, list) => new Promise((r) => spawn(path.join(d.dir, 'plugin', 'move.exe'), [path.join(d.base, 'plugins'), path.join(d.base, 'profiles'), path.join(d.dir, 'moved-keys'), path.join(d.dir, 'moved.json'), way, ...list], { env: { ...process.env, AJAZZ_UPDATE_TEST_NORESTART: '1' }, windowsHide: true }).once('exit', r));
-    let code = await exe('here', names), r = await result();
-    check(code === 1 && !r.ok && r.message && r.keys === 0 && pagesAre(), 'the first page can\'t be written: no page is changed, and it says why', r);
-    fs.chmodSync(locked, 0o666);
-    locked = path.join(d.base, 'profiles', 'A.sdProfile/profiles/B.sdProfile', 'manifest.json');
-    fs.chmodSync(locked, 0o444);
-    code = await exe('here', names); r = await result();
-    check(code === 1 && !r.ok && r.message && r.keys === 0 && pagesAre(), 'the last page can\'t be written: the ones before it are put back', r);
-    fs.chmodSync(locked, 0o666);
-    fs.rmSync(path.join(d.dir, 'moved-keys'), { recursive: true, force: true });
-
-    d.panel('stop', { type: 'move' });
-    s = await d.state((p) => p.moved && p.moved.busy);
-    check(!!s, 'the button starts it, and the panel says so');
-    r = await result();
-    check(r.ok && r.keys === 6 && r.pages === 2 && !r.back, 'six keys on two pages', r);
-    const want = (t) => t.split(`"UUID": "${OLD}playrand"`).join(`"UUID": "${ID}.random"`).split(`"UUID": "${OLD}play"`).join(`"UUID": "${ID}.play"`).split(`"UUID": "${OLD}stop"`).join(`"UUID": "${ID}.stop"`).split(`"UUID": "${OLD}pause"`).join(`"UUID": "${ID}.pause"`).split(`"UUID": "${OLD}recordptt"`).join(`"UUID": "${ID}.record"`);
-    check(read('A.sdProfile') === want(pages['A.sdProfile']), 'only the names of the actions changed');
-    const b = JSON.parse(read('A.sdProfile/profiles/B.sdProfile'));
-    check(Object.values(b.Actions).map((a) => a.UUID.split('.').pop()).join() === 'play,random,pause,record,soundpadremove,soundpadloadsoundlist' && b.Actions['0,0'].Settings.PatchRank === 1 && b.Name === 'Soundboard ü 我', 'keys that this plugin does not have stay with the old one', b);
-    check(read('C.sdProfile') === pages['C.sdProfile'], 'other pages are left alone');
-    const kept = fs.readdirSync(path.join(d.dir, 'moved-keys'))[0];
-    check(Object.keys(pages).filter((p) => p !== 'C.sdProfile').every((p) => fs.readFileSync(path.join(d.dir, 'moved-keys', kept, p, 'manifest.json'), 'utf8') === pages[p]), 'a copy of each changed page is kept', kept);
-
-    // The moved keys as the software would now start them.
-    for (const [i, a] of Object.entries(b.Actions)) if (a.UUID.startsWith(ID)) d.key(a.UUID.split('.').pop(), a.Settings, 'moved' + i);
-    check((await d.press('play', 'moved0,0')).pop() === 'DoPlaySound(3)', 'a moved key plays the same sound as before');
-
-    const pictures = ['sound', 'stop', 'playpauseAction', 'soundrand', 'recordptt'].filter((p) => !fs.existsSync(path.join(d.dir, 'Images', p + '.png')));
-    check(!pictures.length, 'the pictures that old keys ask for are there', pictures);
-
-    const undo = new Moving(d.dir);
-    fs.mkdirSync(path.join(d.base, 'plugins', 'com.hotspot.soundpad.sdPlugin'));
-    const now = await undo.view();
-    check(now.old === 0 && now.mine === 6 && now.canGoBack, 'they are counted as this plugin\'s now', now);
-    await exe('back', require('../src/move').NAMES.flatMap(([a, b]) => [b, a]));
-    r = await result();
-    check(r.ok && r.back && pagesAre(), 'moving back gives exactly the pages from before', r);
-    await d.end();
-  },
 };
 
 (async () => {

@@ -4,7 +4,6 @@ const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
 const { talk, parse, find } = require('./soundpad');
-const { Moving } = require('./move');
 const { Updater } = require('../updater/update');
 
 const VERSION = require('../package.json').version;
@@ -24,13 +23,11 @@ function log(level, text) {
 }
 
 // ---------------------------------------------------------------- state
-const keys = new Map(); // context -> { context, does, settings }. The settings have the old plugin's names, so keys can move both ways.
+const keys = new Map(); // context -> { context, does, settings }
 const panels = new Map(); // context -> action, of the settings panels that are open
 let list = { categories: [], sounds: [] }; // as it was when we last asked Soundpad
 let problem = ''; // why there is no list
-let moved = null; // see Moving.view
 let ws;
-const moving = new Moving(ROOT);
 const updater = new Updater({ config: require('../updater/plugin.json'), current: VERSION, pluginDir: ROOT, scriptDir: __dirname, log: (m) => log('INFO', 'Update: ' + m) });
 
 const send = (message) => { if (ws.readyState === 1) ws.send(JSON.stringify(message)); };
@@ -101,33 +98,17 @@ function title(k) {
 function showPanels() {
   for (const [context, action] of panels) {
     const k = keys.get(context), sound = k && find(list.sounds, k.settings);
-    send({ event: 'sendToPropertyInspector', action, context, payload: { type: 'state', update: updater.view(), problem, ...list, sound: sound ? sound.index : 0, moved } });
+    send({ event: 'sendToPropertyInspector', action, context, payload: { type: 'state', update: updater.view(), problem, ...list, sound: sound ? sound.index : 0 } });
   }
 }
 async function readList() {
   try { await talk(getList); problem = ''; } catch (e) { problem = e.message; }
   showPanels();
 }
-async function openPanel(context, action) {
+function openPanel(context, action) {
   if (panels.has(context)) return;
   panels.set(context, action);
   readList();
-  moved = await moving.view();
-  showPanels();
-}
-async function move(back) {
-  if (moved && moved.busy) return;
-  moved = { ...moved, busy: true };
-  showPanels();
-  let failed;
-  try {
-    await moving.start(back);
-    // This plugin is stopped within seconds. If not, move.exe has written why.
-    await new Promise((r) => setTimeout(r, 30000));
-  } catch (e) { failed = { ok: false, message: e.message }; }
-  moved = await moving.view();
-  if (failed) moved.last = failed;
-  showPanels();
 }
 updater.on('change', showPanels);
 
@@ -157,7 +138,6 @@ function onMessage(raw) {
       if (p.type === 'hello') { openPanel(m.context, m.action); showPanels(); }
       else if (p.type === 'settings') { k.settings = p.settings || {}; title(k); showPanels(); }
       else if (p.type === 'reload') readList();
-      else if (p.type === 'move') move(!!p.back);
       break;
   }
 }

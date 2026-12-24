@@ -51,7 +51,7 @@
       "UUID": "com.clarkyau.soundpad.pause",
       "Name": "Pause",
       "Tooltip": "Pauses the sound, or carries on.",
-      "Icon": "Images/list-playpauseAction",
+      "Icon": "Images/list-pause",
       "PropertyInspectorPath": "pi/index.html",
       "DisableAutomaticStates": true,
       "SupportedInMultiActions": true,
@@ -62,7 +62,7 @@
       "Settings": {},
       "States": [
         {
-          "Image": "Images/playpauseAction",
+          "Image": "Images/pause",
           "TitleAlignment": "bottom",
           "FontSize": "9"
         }
@@ -72,7 +72,7 @@
       "UUID": "com.clarkyau.soundpad.random",
       "Name": "Random Sound",
       "Tooltip": "Plays any sound, or any sound from one category.",
-      "Icon": "Images/list-soundrand",
+      "Icon": "Images/list-random",
       "PropertyInspectorPath": "pi/index.html",
       "DisableAutomaticStates": true,
       "SupportedInMultiActions": true,
@@ -83,7 +83,7 @@
       "Settings": {},
       "States": [
         {
-          "Image": "Images/soundrand",
+          "Image": "Images/random",
           "TitleAlignment": "bottom",
           "FontSize": "9"
         }
@@ -93,7 +93,7 @@
       "UUID": "com.clarkyau.soundpad.record",
       "Name": "Record",
       "Tooltip": "Records for as long as you hold the key. Soundpad adds the recording as a new sound.",
-      "Icon": "Images/list-recordptt",
+      "Icon": "Images/list-record",
       "PropertyInspectorPath": "pi/index.html",
       "DisableAutomaticStates": true,
       "SupportedInMultiActions": true,
@@ -104,7 +104,7 @@
       "Settings": {},
       "States": [
         {
-          "Image": "Images/recordptt",
+          "Image": "Images/record",
           "TitleAlignment": "bottom",
           "FontSize": "9"
         },
@@ -119,7 +119,7 @@
   "SDKVersion": 1,
   "Author": "clarkyau",
   "Name": "Soundpad Keys",
-  "Description": "Plays the sounds of your Soundpad, and brings the keys of the old Soundpad plugin over.",
+  "Description": "Plays the sounds of your Soundpad.",
   "Icon": "Images/plugin",
   "Category": "Soundpad Keys",
   "CategoryIcon": "Images/category",

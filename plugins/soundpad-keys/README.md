@@ -1,9 +1,9 @@
 # Soundpad Keys
 
-A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E. It plays the sounds of your [Soundpad](https://www.leppsoft.com/soundpad/) and **brings the keys of the old Soundpad plugin over**.
+A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E. It plays the sounds of your [Soundpad](https://www.leppsoft.com/soundpad/).
 
 - **Plugin ID:** `com.clarkyau.soundpad`
-- **Version:** 1.0.1 (24 Dec 2026)
+- **Version:** 1.1.0 (24 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, and Soundpad. Nothing else to install: it runs on the Node 20 inside the Ajazz software. It does not need the Soundpad plugin from the Ajazz store or the [Soundpad patch](../soundpad).
 
 ## Keys
@@ -20,22 +20,15 @@ Settings of a Play Sound key: the sound (with a search box and your categories),
 
 A key remembers its sound by name and file, not by its place in the list. So it plays the right one after you add, remove, sort or rename sounds in Soundpad. If the sound is gone, or Soundpad is closed, the key shows a warning and plays nothing.
 
-## Moving your keys from the old plugin
+## Install
 
-1. Install Soundpad Keys from the [Ajazz Plugin Store](../../store/README.md), and drag any of its keys onto your deck.
-2. Click that key. Its settings say how many keys still use the old plugin. Press **Move them to this plugin**.
-3. The Ajazz software closes, and opens again after a few seconds. The keys are where they were, with the same sounds, titles and pictures.
-
-The old plugin stays installed. While it is, there is a **Move them back** button in the same place. A copy of every changed page is kept in the plugin's `moved-keys` folder. Either all pages are changed or none.
-
-Keys for **Remove sound** and **Load sound list** stay with the old plugin, because this one doesn't have them. Before you remove Soundpad Keys, move your keys back: keys of a plugin that isn't there don't work.
+Use the [Ajazz Plugin Store](../../store/README.md): press **Install** next to Soundpad Keys. Then drag keys from the **Soundpad Keys** group onto your deck. The store removes it too.
 
 ## Tested and not tested
 
-- 64 checks of the built plugin on Node 20.8.1, with a pretend deck and a pretend Soundpad: moved, sorted, renamed, removed and same-named sounds, holding, quick presses in a row, Soundpad closed or not answering, the settings panel, and moving keys there and back.
-- Moving was also tried on a copy of the author's own pages: 88 keys on 16 pages. Only the names of the actions changed, and moving back gave exactly the same files.
-- With the real Soundpad 4.0.35, without playing anything: reading the list (95 sounds). 72 of the author's 73 Play Sound keys found their sound; the other one's sound had been removed from Soundpad.
-- **Not tested yet:** playing with the real Soundpad, and moving keys while the real Ajazz software is open. It is closed and opened by the same code as for updates.
+- 48 checks of the built plugin on Node 20.8.1, with a pretend deck and a pretend Soundpad: moved, sorted, renamed, removed and same-named sounds, holding, quick presses in a row, Soundpad closed or not answering, and the settings panel.
+- With the real Soundpad 4.0.35: reading the list, and finding the sounds of 73 real keys in it.
+- **Not checked by a test:** the sound itself, holding a key, and recording with the real Soundpad.
 
 ## Updates
 

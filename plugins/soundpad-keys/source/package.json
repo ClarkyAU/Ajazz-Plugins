@@ -1,6 +1,6 @@
 {
   "name": "soundpad-keys",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "Soundpad Keys plugin for the Ajazz AKP153E (Stream Dock)",
   "author": "clarkyau",

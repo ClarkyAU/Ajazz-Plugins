@@ -1,5 +1,4 @@
-// Draws the plugin's pictures. The key pictures have the same names as in the old plugin, because keys that were moved
-// over ask for those. No text in them, so they are the same on every computer.
+// Draws the plugin's pictures. No text in them, so they are the same on every computer.
 const { Resvg } = require('@resvg/resvg-js');
 const fs = require('fs'), path = require('path');
 const round = (colour, shapes) => `<circle cx="72" cy="72" r="70" fill="${colour}"/><g fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${shapes}</g>`;
@@ -9,9 +8,9 @@ const microphone = `<rect ${solid} x="61" y="36" width="22" height="42" rx="11"/
 const KEYS = {
   sound: round(green, speaker + '<path d="M84 60a17 17 0 0 1 0 24M96 48a34 34 0 0 1 0 48"/>'),
   stop: round(red, `<rect ${solid} x="50" y="50" width="44" height="44" rx="3"/>`),
-  playpauseAction: round(amber, '<path stroke-width="13" d="M58 50v44M86 50v44"/>'),
-  soundrand: round(violet, '<path d="M36 54h14l36 38h18M36 92h14l10-10M76 66l10-12h18M94 43l11 11-11 11M94 81l11 11-11 11"/>'),
-  recordptt: round(green, microphone),
+  pause: round(amber, '<path stroke-width="13" d="M58 50v44M86 50v44"/>'),
+  random: round(violet, '<path d="M36 54h14l36 38h18M36 92h14l10-10M76 66l10-12h18M94 43l11 11-11 11M94 81l11 11-11 11"/>'),
+  record: round(green, microphone),
   recording: round(red, microphone),
 };
 // In the list of actions, on a dark background.

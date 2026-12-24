@@ -2,6 +2,11 @@
 
 Newest first.
 
+## 1.1.0 - 2026-12-24
+
+- Removed: the button that moved keys from the old Soundpad plugin. It was only needed once.
+- Removed: the settings and program that belonged to it. Your keys stay as they are.
+
 ## 1.0.1 - 2026-12-24
 
 - The settings no longer list "All sounds", Soundpad's hidden list, as an empty category.

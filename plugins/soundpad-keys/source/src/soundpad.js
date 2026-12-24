@@ -77,17 +77,13 @@ function parse(xml) {
 }
 
 // The sound a key means. Its place in Soundpad's list changes whenever a sound is added, removed or sorted, so a key
-// remembers the title and the file. A key from the old plugin has no file until it is pressed once. If several sounds
-// have its title, the category tells which, and then PatchRank (0 = the first of them), as in the old plugin.
-function find(sounds, { SoundSelect, CategorySelect, File, PatchName, PatchRank }) {
+// remembers the title and the file. Without a file, sounds with the same title are told apart by their category, and
+// then it is the first one in Soundpad's list.
+function find(sounds, { SoundSelect, CategorySelect, File }) {
   const title = String(SoundSelect || '').trim(), file = String(File || '').toLowerCase();
   const isFile = (s) => file && s.file.toLowerCase() === file;
-  const same = title ? sounds.filter((s) => s.title.trim() === title) : [];
-  const exact = same.find(isFile);
-  if (exact) return exact;
-  const near = same.filter((s) => s.category === CategorySelect);
-  const copies = [...new Map((near.length ? near : same).map((s) => [s.index, s])).values()].sort((a, b) => a.index - b.index); // a sound can be in two categories
-  return (PatchName === SoundSelect && copies[PatchRank]) || copies[0]
+  const same = title ? sounds.filter((s) => s.title.trim() === title).sort((a, b) => a.index - b.index) : [];
+  return same.find(isFile) || same.find((s) => s.category === CategorySelect) || same[0]
     || sounds.find(isFile); // renamed in Soundpad
 }
 

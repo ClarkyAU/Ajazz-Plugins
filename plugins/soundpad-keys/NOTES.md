@@ -1,11 +1,11 @@
 # Soundpad Keys (com.clarkyau.soundpad): decisions and findings
 
 ## Decisions
-- 2026-12-24: a rewrite from scratch, like the other plugins and lean. The old plugin (`com.hotspot.soundpad` with our patch) stays installed and in the repo. The author's keys had to move over with their settings and places.
-- No program of its own runs beside Node: Node can open Soundpad's pipe itself. `move.exe` only runs while keys are being moved.
-- Settings have the old plugin's names (`SoundSelect`, `CategorySelect`, `SoundIndexInput`, `PTPModeCheck`, `ShowTitleCheck`), and our key pictures its file names (`Images/sound`, ...). So moving keys is only changing the action's name, in both directions. `File` is new: the sound's file, saved when a key is first pressed or chosen.
+- 2026-12-24: a rewrite from scratch, like the other plugins and lean. The old plugin (`com.hotspot.soundpad` with our patch) stays installed and in the repo. The author's 88 keys were moved over with their settings and places by a button in 1.0; after that it was taken out (1.1.0), because nobody else needs it.
+- No program of its own runs beside Node: Node can open Soundpad's pipe itself.
+- Settings have the old plugin's names (`SoundSelect`, `CategorySelect`, `PTPModeCheck`, `ShowTitleCheck`), and the pictures of Play Sound and Stop its file names (`Images/sound`, `Images/stop`). **Keep these names:** the author's keys came from there and still use them. Other old settings in those keys (`SoundIndexInput`, `Patch...`) are ignored. `File` is new: the sound's file, saved when a key is first pressed or chosen.
 - Left out: Remove sound and Load sound list. The author has no such keys. Removing a sound with a key is risky, and Soundpad's documentation has no command for loading a list.
-- Same-named sounds: the category first, then `PatchRank` (0 = the first), as in our patch of the old plugin.
+- Same-named sounds: the file tells which. Without a file the category, and then the first one in the list.
 - Ideas that were not built: opening Soundpad when a key is pressed while it is closed, and "press again to stop".
 
 ## Soundpad's remote control
