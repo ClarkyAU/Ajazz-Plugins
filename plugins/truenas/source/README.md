@@ -47,13 +47,6 @@ to; it is optional until TrueNAS 28, which removes the login that works without 
 *Allow self-signed certificate* is off for new setups. Only tick it for your own NAS on a
 network you trust: with it on, the plugin cannot tell a device posing as your NAS from the real one. You only need one Setup key; every TrueNAS key uses it.
 
-## Install / remove
-From the build zip: unzip, double-click **install.bat** (closes the Stream Dock software,
-copies the plugin into `%APPDATA%\HotSpot\StreamDock\plugins`, starts it again; your
-keys and settings are kept). **uninstall.bat** removes it.
-
-Later updates: click any TrueNAS key, look under **Version** in its settings and press the button.
-
 ## Troubleshooting
 The plugin writes `plugin.log` in its folder:
 `%APPDATA%\HotSpot\StreamDock\plugins\com.clarkyau.truenas.sdPlugin\plugin.log`
@@ -76,9 +69,10 @@ Press a key showing an error to retry immediately.
 
 ```
 npm install            # build/test tools only (esbuild, ws, pngjs, resvg, selfsigned)
-npm run build          # icons + bundle -> build/TrueNAS-for-Ajazz
-npm test               # runs the plugin against a fake Ajazz host + fake TrueNAS, writes previews
-npm run package        # build + test + ../releases/*.zip and ../latest.json (pushing it publishes the update)
+npm run build          # icons + bundle -> build/
+npm test               # runs the built plugin against a fake Ajazz host + fake TrueNAS, then the Update button
+npm run previews       # the same, and writes the pictures of the README to docs/previews
+npm run release        # build + ../releases/*.zip and ../latest.json (pushing it publishes the update)
 ```
 
 `npm test -- --node "C:\path\to\node.exe"` runs the plugin under a specific Node
@@ -92,13 +86,11 @@ src/layout.js      AKP153E key-position fix + joining neighbouring keys
 src/render.js      what each key draws
 src/svg.js         drawing helpers, colours, icons, number formatting
 src/appicons.js    downloads app icons, shrinks them, picks their colour
-src/update.js      checks GitHub for a newer version and installs it (Update button)
-src/update.ps1     Windows side of an update: unpack, install, undo
+updater/           Update button, installer and release script; shared with other plugins, see shared/updater in the repo
 pi/index.html      the settings panel
 assets/            manifest, names, PNG icons (made by scripts/make-icons.js)
-installer/         install.bat, uninstall.bat, installer.ps1 (built-in PowerShell only)
-scripts/           build.js, package.js, make-icons.js, zip.js
-test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, installer-select.ps1, update-test.js, fonts.js
+scripts/           build.js, make-icons.js
+test/              fake-host.js, fake-truenas.js, run-tests.js, regression-tests.js, fonts.js
 ```
 
 ### Ajazz software rules this code follows

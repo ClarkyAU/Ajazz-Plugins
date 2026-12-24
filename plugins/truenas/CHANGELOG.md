@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 1.5.0 - 2026-12-24
+
+- Installs and updates without PowerShell, with the same small program (`update.exe`) as the author's other plugins.
+- If an update fails while the plugin keeps running, the settings panel gives the reason instead of "the installer did not start".
+- Removed: the installer and its scripts. The Ajazz Plugin Store and the Update button install the plugin.
+
 ## 1.4.0 - 2026-12-24
 
 - Lighter: sends 80% less picture data to the deck software and asks the NAS far less often. Looks the same.

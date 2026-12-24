@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
-  "sha256": "68a76aa7c47de8a4165944089829894263714175e2a1f6efe850bfd60bfdb1f6",
-  "notes": "Lighter: sends 80% less picture data to the deck software and asks the NAS far less often. Looks the same."
+  "version": "1.5.0",
+  "sha256": "117de0f8b241a915c90ec883dc96f36fee9929867211af6369c68c1359e4aaee",
+  "notes": "Installs and updates without PowerShell, with the same small program (update.exe) as the author's other plugins."
 }

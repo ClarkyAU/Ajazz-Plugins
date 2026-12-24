@@ -7,8 +7,7 @@ const esbuild = require('esbuild');
 
 const ROOT = path.join(__dirname, '..');
 const PLUGIN = 'com.clarkyau.truenas.sdPlugin';
-const OUT = path.join(ROOT, 'build', 'TrueNAS-for-Ajazz');
-const DEST = path.join(OUT, PLUGIN);
+const DEST = path.join(ROOT, 'build', PLUGIN);
 
 fs.rmSync(path.join(ROOT, 'build'), { recursive: true, force: true });
 fs.mkdirSync(path.join(DEST, 'plugin'), { recursive: true });
@@ -32,14 +31,7 @@ copy('assets/manifest.json', 'manifest.json');
 copy('assets/en.json', 'en.json');
 copy('assets/static', 'static');
 copy('pi', 'pi');
-fs.writeFileSync(path.join(DEST, 'plugin', 'update.ps1'), fs.readFileSync(path.join(ROOT, 'src', 'update.ps1'), 'utf8').replace(/\r?\n/g, '\r\n'));
-
-// installer goes next to the plugin folder
-for (const f of fs.readdirSync(path.join(ROOT, 'installer'))) {
-  let data = fs.readFileSync(path.join(ROOT, 'installer', f), 'utf8');
-  if (/\.(bat|ps1|txt)$/i.test(f)) data = data.replace(/\r?\n/g, '\r\n'); // Windows line endings
-  fs.writeFileSync(path.join(OUT, f), data);
-}
+if (process.platform === 'win32') require('../updater/release').addUpdater(DEST);
 
 const size = fs.statSync(path.join(DEST, 'plugin', 'index.js')).size;
-console.log(`Built ${PLUGIN} (plugin/index.js ${(size / 1024).toFixed(0)} KB) in build/TrueNAS-for-Ajazz`);
+console.log(`Built ${PLUGIN} (plugin/index.js ${(size / 1024).toFixed(0)} KB) in build/`);

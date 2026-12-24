@@ -1,0 +1,21 @@
+{
+  "id": "com.clarkyau.truenas",
+  "folder": "com.clarkyau.truenas.sdPlugin",
+  "name": "TrueNAS",
+  "repoFolder": "truenas",
+  "versionFile": "manifest.json",
+  "needs": ["manifest.json", "plugin/index.js", "pi/index.html", "plugin/update.exe"],
+  "keep": ["cache", "plugin.log", "plugin.log.1"],
+  "result": "update-result.json",
+  "release": {
+    "built": "build",
+    "code": "plugin",
+    "panel": "pi",
+    "old": {
+      "files": ["plugin/update.ps1"],
+      "folder": "TrueNAS-for-Ajazz",
+      "installer": "installer.ps1",
+      "testEnv": { "TRUENAS_UPDATE_URL": "$URL", "TRUENAS_UPDATE_NORESTART": "1" }
+    }
+  }
+}

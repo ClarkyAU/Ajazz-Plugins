@@ -6,7 +6,7 @@ const path = require('path');
 const WebSocket = require('ws');
 const { TrueNAS } = require('./truenas');
 const { AppIcons } = require('./appicons');
-const { Updater } = require('./update');
+const { Updater } = require('../updater/update');
 const { version: VERSION } = require('../package.json');
 const { realPosition, buildGroups } = require('./layout');
 const R = require('./render');
@@ -193,14 +193,12 @@ function onPiMessage(context, action, p) {
   } else if (p.type === 'settings' && keys.has(context)) {
     keys.get(context).settings = p.settings || {};
     scheduleRender(true);
-  } else if (p.type === 'checkUpdate') {
-    updater.check();
-  } else if (p.type === 'installUpdate') {
-    updater.install();
   } else if (p.type === 'reconnect') {
     nas.restart();
   } else if (p.type === 'hello') {
     piContext = context; piAction = action;
+  } else {
+    updater.onPanel(p.type);
   }
   sendPiState();
 }
@@ -229,10 +227,7 @@ function sendPiState() {
 }
 
 // Updates from GitHub (the settings panel shows the state and has the button).
-const updater = new Updater({
-  current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log.info('Update: ' + m),
-  baseUrl: process.env.TRUENAS_UPDATE_URL || undefined, // tests
-});
+const updater = new Updater({ config: require('../updater/plugin.json'), current: VERSION, pluginDir: PLUGIN_DIR, scriptDir: __dirname, log: (m) => log.info('Update: ' + m) });
 updater.on('change', sendPiState);
 updater.start();
 

@@ -6,7 +6,7 @@ const assert = require('assert');
 const { FakeHost, wait, tempPluginCopy } = require('./fake-host');
 const fakeNas = require('./fake-truenas');
 const { TrueNAS, plainText } = require('../src/truenas');
-const BUILD = path.join(__dirname, '..', 'build', 'TrueNAS-for-Ajazz', 'com.clarkyau.truenas.sdPlugin');
+const BUILD = path.join(__dirname, '..', 'build', 'com.clarkyau.truenas.sdPlugin');
 const ONLY = process.argv[2]; // optional: run only checks whose name contains this
 const NODE = process.env.PLUGIN_NODE || process.execPath; // Node that runs the plugin
 const quiet = { info() {}, warn() {}, error() {} };
@@ -172,7 +172,7 @@ const tests = {
     const http = require('http');
     const server = http.createServer((req, res) => res.end(JSON.stringify({ version: '99.0.0', sha256: 'a'.repeat(64), notes: 'Test notes' })));
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
-    const host = new FakeHost({ pluginDir: tempPluginCopy(BUILD), nodeBin: NODE, env: { TRUENAS_UPDATE_URL: `http://127.0.0.1:${server.address().port}/` } });
+    const host = new FakeHost({ pluginDir: tempPluginCopy(BUILD), nodeBin: NODE, env: { AJAZZ_UPDATE_TEST_URL: `http://127.0.0.1:${server.address().port}/` } });
     await host.start();
     const key = host.addKey({ action: 'system', col: 0, row: 0 });
     host.openPI(key);
@@ -239,11 +239,6 @@ const tests = {
     assert.ok(!c.seen.includes('TrueNAS stopped answering'), c.seen.join());
     assert.strictEqual(nas.calls.filter((m) => /^auth/.test(m)).length, 1);
     done();
-  },
-  'the installer only closes the Stream Dock software and its plugins': async () => {
-    const script = path.join(__dirname, 'installer-select.ps1');
-    const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { encoding: 'utf8' });
-    assert.strictEqual(out.trim(), 'app: 1,2,3 | plugin: 11,12');
   },
   'alert codes become normal characters': async () => {
     assert.strictEqual(plainText('<b>Can&#x27;t</b> reach &quot;tank&quot;&nbsp;&#40;&lt;x&gt; &amp;lt;)'), 'Can\'t reach "tank" (<x> &lt;)');

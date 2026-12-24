@@ -13,7 +13,7 @@ const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
 const NODE = opt('node', process.execPath);
 const OUT = path.resolve(opt('out', path.join(__dirname, 'previews')));
-const BUILD = path.join(__dirname, '..', 'build', 'TrueNAS-for-Ajazz', 'com.clarkyau.truenas.sdPlugin');
+const BUILD = path.join(__dirname, '..', 'build', 'com.clarkyau.truenas.sdPlugin');
 fs.mkdirSync(OUT, { recursive: true });
 
 let passed = 0, failed = 0;

@@ -4,7 +4,7 @@ _Copy of the Project note `claude/truenas-plugin.md`, taken 2026-11-13. The Proj
 
 Status 2026-10-18: v1.2.0 installed and working on the user's deck (log: imported settings, connected, 14 keys on the "Truenas" page). User: "This is perfect".
 Status 2026-12-22: v1.2.1 installed on the user's PC (log: connected to the real NAS, 14 keys, no warnings).
-Workspace source: /home/claude/truenas (npm run build / npm test / npm run package).
+Workspace source: /home/claude/truenas (npm run build / npm test / npm run release).
 
 ## What it does
 Live TrueNAS 25.04+ (Community Edition) stats on the AKP153E. Keys: Setup, System, Network, Storage pool, Alerts, App.
@@ -31,12 +31,11 @@ Live TrueNAS 25.04+ (Community Edition) stats on the AKP153E. Keys: Setup, Syste
 - v1.2.1: pool.query sizes are raw. Usable space comes from the pool's top dataset (pool.dataset.query, used + available).
 - v1.2.1: self-signed certificates went from on to off by default, for new setups only. A missing setting still means on, because older setups may never have saved it.
 
-## Updates from GitHub (1.3.0)
-- Owner asked for an update checker, the same as in the Media plugin (said in chat, 2026-12-24). `src/update.js`, `src/update.ps1` and the Version row in the panel are Media's with this plugin's names: fix bugs in both.
-- **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json` and `assets/manifest.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `npm run package`, commit, push.
+## Updates from GitHub (1.3.0, shared since 1.5.0)
+- Owner asked for an update checker, the same as in the Media plugin (said in chat, 2026-12-24), and later that day for the installer and updater the other plugins use. That code is in `shared/updater/`: change it there and run `node shared/updater/sync.js`. This plugin's own part is `source/updater/plugin.json`.
+- **Pushing `latest.json` to main publishes the version** to every installed copy. Order: raise the version in `package.json` and `assets/manifest.json`, add the CHANGELOG section (its first bullet becomes the note in the panel), `npm run release`, `npm test`, commit, push.
 - Never change a zip that has been pushed: installed copies compare its sha256. Raise the version instead.
 - The sha256 catches damage, not a hacked GitHub account: keep two-factor sign-in on.
-- `update.ps1` runs from a temp folder whose path must not contain the plugin ID, because installers up to 1.3.0 stop every process with that ID on their command line.
 - The Version row is on every key's panel, not only the Setup key's: the owner has no Setup key on the deck.
 
 ## Running lean (1.4.0)
@@ -47,7 +46,7 @@ Live TrueNAS 25.04+ (Community Edition) stats on the AKP153E. Keys: Setup, Syste
 - Not done, on purpose: live stats every 4 s (feels slower), disconnecting while no key shows (graphs would start empty).
 
 ## Known gaps / needs hardware
-- A real update through the button is not confirmed yet.
+- A real update from 1.4.0 to 1.5.0 through the button is not confirmed yet.
 - v1.2.1: starting and stopping apps, and login with a username, are only tested against the fake TrueNAS.
 - With self-signed certificates allowed, a device posing as the NAS could still get the API key (the certificate is not remembered).
 - App icon pictures (PNG inside SVG) not explicitly confirmed on the keys.
