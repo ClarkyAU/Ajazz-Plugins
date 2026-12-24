@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2.2.1 - 25 Dec 2026
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 2.2.0 - 24 Dec 2026
 
 - Much lighter: a key is only drawn again when it looks different, memory use is lower, and the plugin does nothing while its keys aren't on the open page.

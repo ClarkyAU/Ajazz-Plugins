@@ -1,6 +1,6 @@
 {
   "name": "com.clarkyau.mozabase",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Moza base control for the Ajazz Stream Dock",
   "scripts": {

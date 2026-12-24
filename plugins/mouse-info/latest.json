@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
-  "sha256": "c5121a5a485864d28de310cee8af015ebcdd3eb243f57253b72a34058130883b",
-  "notes": "Much lighter: mouse.exe, a small program that is part of the plugin, listens to the mouse. It replaces PowerShell and needs a fraction of its memory."
+  "version": "1.5.1",
+  "sha256": "d824846e78cfc14b4f5d815368853dcd06a3b88f66f1f8792edb3b1b901db760",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

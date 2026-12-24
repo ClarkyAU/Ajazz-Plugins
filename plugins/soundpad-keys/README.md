@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E. It plays the sounds of your [Soundpad](https://www.leppsoft.com/soundpad/).
 
 - **Plugin ID:** `com.clarkyau.soundpad`
-- **Version:** 1.1.0 (24 Dec 2026)
+- **Version:** 1.1.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, and Soundpad. Nothing else to install: it runs on the Node 20 inside the Ajazz software. It does not need the Soundpad plugin from the Ajazz store or the [Soundpad patch](../soundpad).
 
 ## Keys

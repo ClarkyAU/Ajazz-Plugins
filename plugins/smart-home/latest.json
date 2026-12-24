@@ -1,5 +1,5 @@
 {
-  "version": "2.2.0",
-  "sha256": "afd3c9c7719623f59c44990934632a897b5ee2fc8a1cda70124f68bc6e1020df",
-  "notes": "Much lighter: a key is only drawn again when it looks different, memory use is lower, and the plugin does nothing while its keys aren't on the open page."
+  "version": "2.2.1",
+  "sha256": "813df88969cc26ca594e3a04c4e511e43ea6a328c0841f3f01100616798998cc",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

@@ -1,7 +1,7 @@
 # Mouse Info — Ajazz AKP153E / Stream Dock plugin
 
 Battery, connection and profile for a wireless mouse, on the Ajazz "Stream Dock AJAZZ Global" software.
-ID `com.clarkyau.mouseinfo`, author clarkyau. Version 1.5.0.
+ID `com.clarkyau.mouseinfo`, author clarkyau. Version 1.5.1.
 
 ## Supported mice
 - **Glorious Model I 2 Wireless** (tested on real hardware), and the same-family Model O 2, D 2 and

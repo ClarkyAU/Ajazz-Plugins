@@ -117,10 +117,10 @@ function checkAll(h, label) {
       h.appear([{ ctx: 'a', col: 0, row: 0, settings: { low: '20' } }]);
       await h.settle(700);
       const first = h.svg('a');
-      await h.settle(1100);
-      const second = h.svg('a');
+      let flashes = false; // one second on, one second off
+      for (let i = 0; i < 25 && !flashes; i++) { await h.settle(100); flashes = h.svg('a') !== first; }
       assert.ok(texts(first).includes(String(lv)), 'shows ' + lv);
-      if (lv <= 20) assert.notStrictEqual(first, second, lv + ' should flash'); else assert.strictEqual(first, second, lv + ' should not flash');
+      assert.strictEqual(flashes, lv <= 20, lv + (lv <= 20 ? ' should flash' : ' should not flash'));
       shots.push({ col: levels.indexOf(lv) % 5, row: Math.floor(levels.indexOf(lv) / 5), svg: first });
       checkAll(h, 'level' + lv); await h.stop();
     }

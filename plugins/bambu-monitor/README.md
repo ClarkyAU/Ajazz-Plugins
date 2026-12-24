@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows what your Bambu Lab printer is doing and lets you control it, through your Bambu cloud account.
 
 - **Plugin ID:** `com.clarkyau.bambumonitor`
-- **Version:** 2.3.0 (24 Dec 2026)
+- **Version:** 2.3.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software and a Bambu account. Nothing else to install.
 
 Not affiliated with Bambu Lab or Ajazz.

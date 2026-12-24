@@ -1,6 +1,6 @@
 # Smart Home plugin - notes
 
-Plugin ID `com.clarkyau.smarthome`, version 2.2.0. Controls Tuya / Smart Life devices (Arlec Grid Connect and similar) from the AKP153E keys over the home network, while they keep working in Google Home.
+Plugin ID `com.clarkyau.smarthome`, version 2.2.1. Controls Tuya / Smart Life devices (Arlec Grid Connect and similar) from the AKP153E keys over the home network, while they keep working in Google Home.
 
 ## Decisions
 - **Local control, not the Google Home API.** Google Home has no way for a plugin to control devices. Arlec Grid Connect devices are Tuya underneath, so the plugin uses Tuya's local protocol (TCP 6668) and leaves the devices where they are. Google Home is unaffected because it uses the cloud.

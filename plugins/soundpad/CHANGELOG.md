@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1 - 25 Dec 2026
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 1.2.0 - 24 Dec 2026
 - Installs, updates and removes without PowerShell, with the same small program (`update.exe`) as the author's other plugins.
 - The patch is added to a copy of the Soundpad plugin's folder, which then takes the place of the old one. If anything goes wrong halfway, the plugin is as it was.

@@ -7,7 +7,7 @@ A fix for the **Soundpad Integration** plugin from the Ajazz store, for the Ajaz
 **What the patch does:** just before each Play Sound key press, a small helper asks Soundpad where that key's sound is now (by name), fixes the saved number if it moved, then lets the press go through. If the sound has been deleted or renamed in Soundpad, the key shows a warning instead of playing a different sound.
 
 - **Patches:** `com.hotspot.soundpad` (Soundpad Integration 1.0.260929, author hotspot). This is not a separate plugin, so it has no `com.clarkyau` ID of its own.
-- **Version:** 1.2.0 (24 Dec 2026)
+- **Version:** 1.2.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, Soundpad, and the Soundpad Integration plugin from the Ajazz store. Nothing else to install: it runs on the Node 20 inside the Ajazz software.
 
 ## Keys and settings

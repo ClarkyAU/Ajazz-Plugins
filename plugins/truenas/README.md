@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows live stats from a TrueNAS server on your keys: CPU, memory, temperature, network speed, storage pools, alerts and apps. It can also start and stop TrueNAS apps.
 
 - **Plugin ID:** `com.clarkyau.truenas`
-- **Version:** 1.5.0 (24 Dec 2026)
+- **Version:** 1.5.1 (25 Dec 2026)
 - **Needs:** TrueNAS 25.04 or newer (Community Edition, formerly SCALE), Windows 10 or newer, and the Ajazz software. Nothing else to install: it runs on the Node 20 inside the Ajazz software.
 - **Connection:** TrueNAS's own API over a secure connection (`wss://<address>/api/current`) with an API key. The key is never sent unencrypted and never written to the log.
 

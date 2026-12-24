@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the 3-key side screen). It shows live readings from the PC the software runs on: CPU, memory, graphics card (NVIDIA, AMD and Intel, temperatures included), disks, network, battery, and any sensor from LibreHardwareMonitor or HWiNFO.
 
 - **Plugin ID:** `com.clarkyau.sysvitals`
-- **Version:** 1.4.0 (24 Dec 2026)
+- **Version:** 1.4.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer and the Ajazz software. Nothing else to install for CPU load, memory, graphics card, disks and network. It runs on the Node 20 inside the Ajazz software and a small Windows program of its own, `vitals.exe`. PowerShell is only used when you press **Install LibreHardwareMonitor**.
 - **CPU temperature and power, fans, voltages:** Windows doesn't give these to apps. They need LibreHardwareMonitor or HWiNFO running; the Setup key can install LibreHardwareMonitor for you.
 - **Made for others too:** nothing is tied to one PC. It finds the graphics cards, drives and network adapters itself and works on any Windows language.

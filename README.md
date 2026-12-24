@@ -4,16 +4,16 @@ Plugins for the **Ajazz AKP153E** and its "Stream Dock AJAZZ Global" software (3
 
 | Plugin | What it does | Version |
 |---|---|---|
-| [**Bambu Monitor**](plugins/bambu-monitor) | Bambu Lab printer status, temperatures, filament and controls | 2.3.0 |
-| [**iCUE Battery**](plugins/icue-battery) | Real battery percentage of a Corsair headset | 1.2.0 |
-| [**Mouse Info**](plugins/mouse-info) | Wireless mouse battery, connection and profile | 1.5.0 |
-| [**Moza R5 Work Mode**](plugins/moza-r5-work-mode) | Switches a Moza R5 wheel base between Standby and Work | 0.7.0 |
-| [**Now Playing**](plugins/media) | Album art, title, progress and media buttons | 2.3.0 |
-| [**Smart Home**](plugins/smart-home) | Turns Tuya / Smart Life devices on and off | 2.2.0 |
-| [**Soundpad Keys**](plugins/soundpad-keys) | Plays, stops and records sounds with Soundpad | 1.1.0 |
-| [**Soundpad patch**](plugins/soundpad) | Makes the Ajazz store's Soundpad plugin play the right sounds | 1.2.0 |
-| [**System Vitals**](plugins/sensors) | CPU, memory, graphics card, disks, network and sensors | 1.4.0 |
-| [**TrueNAS**](plugins/truenas) | Live TrueNAS stats, and starting and stopping apps | 1.5.0 |
+| [**Bambu Monitor**](plugins/bambu-monitor) | Bambu Lab printer status, temperatures, filament and controls | 2.3.1 |
+| [**iCUE Battery**](plugins/icue-battery) | Real battery percentage of a Corsair headset | 1.2.1 |
+| [**Mouse Info**](plugins/mouse-info) | Wireless mouse battery, connection and profile | 1.5.1 |
+| [**Moza R5 Work Mode**](plugins/moza-r5-work-mode) | Switches a Moza R5 wheel base between Standby and Work | 0.7.1 |
+| [**Now Playing**](plugins/media) | Album art, title, progress and media buttons | 2.3.1 |
+| [**Smart Home**](plugins/smart-home) | Turns Tuya / Smart Life devices on and off | 2.2.1 |
+| [**Soundpad Keys**](plugins/soundpad-keys) | Plays, stops and records sounds with Soundpad | 1.1.1 |
+| [**Soundpad patch**](plugins/soundpad) | Makes the Ajazz store's Soundpad plugin play the right sounds | 1.2.1 |
+| [**System Vitals**](plugins/sensors) | CPU, memory, graphics card, disks, network and sensors | 1.4.1 |
+| [**TrueNAS**](plugins/truenas) | Live TrueNAS stats, and starting and stopping apps | 1.5.1 |
 
 Click a plugin's name for its keys, settings and what it needs.
 

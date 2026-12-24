@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It turns Tuya / Smart Life Wi-Fi devices on and off from your keys: Arlec Grid Connect, Brilliant, Mirabella, Deta and other Tuya-based brands. The keys show the real state, even when something is switched from Google Home or the phone.
 
 - **Plugin ID:** `com.clarkyau.smarthome`
-- **Version:** 2.2.0 (24 Dec 2026)
+- **Version:** 2.2.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software (3.10.188.226 or newer, it includes Node.js), and devices that are in the Smart Life app. Nothing else to install: it runs on the Node 20 inside the Ajazz software.
 
 The plugin talks to the devices directly over your home Wi-Fi (Tuya local protocol 3.3, 3.4 and 3.5), so it is fast and keeps working if the internet drops. The Tuya cloud is only used to fetch the device list and local keys, and as a fallback. Devices stay in Google Home and keep working there.

@@ -1,5 +1,5 @@
 {
-  "version": "0.7.0",
-  "sha256": "f4d21e42e056ca362aa990e2e95bcb675a4407e035f9c6903148112956d50f28",
-  "notes": "Switches quicker and no longer uses PowerShell: moza.exe, a small program that is part of the plugin, runs only while the mode is being changed."
+  "version": "0.7.1",
+  "sha256": "284c5ee9bdf8310967b29dfe9bd52bf20719b2b6f013a410fc00bc7e95c2ea68",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

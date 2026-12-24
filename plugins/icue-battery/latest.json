@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
-  "sha256": "ca31362d409f5ef930aa0bbe178c5c78bb6235d75f1e05af7dc3183e9d65e590",
-  "notes": "Much lighter: reading iCUE no longer uses PowerShell, and the memory that grew for as long as the Ajazz software was open is fixed."
+  "version": "1.2.1",
+  "sha256": "f257f849f7007720e0a3bc6d242e4d7cd112a9d460fd7372ff119d5c19e73abd",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

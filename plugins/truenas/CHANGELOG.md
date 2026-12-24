@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 1.5.1 - 2026-12-25
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 1.5.0 - 2026-12-24
 
 - Installs and updates without PowerShell, with the same small program (`update.exe`) as the author's other plugins.

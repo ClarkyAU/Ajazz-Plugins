@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 2.3.1 - 2026-12-25
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 2.3.0 - 2026-12-24
 
 - Much lighter: every key only gets its own part of a joined picture and is only sent when it looks different, and the plugin needs far less memory.

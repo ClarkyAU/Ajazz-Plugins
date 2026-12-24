@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 1.1.1 - 2026-12-25
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 1.1.0 - 2026-12-24
 
 - Removed: the button that moved keys from the old Soundpad plugin. It was only needed once.

@@ -1,5 +1,5 @@
 {
-  "version": "2.3.0",
-  "sha256": "d53749caea8d46719129528eaee17d32cc3cfe96158fabd84dc59992caa0e8c6",
-  "notes": "Installs and updates without PowerShell, with the same small program (update.exe) as the author's other plugins."
+  "version": "2.3.1",
+  "sha256": "6a704404a75bebf45970659bd8030fc7411b8d1dfec73b94765040eefc55ae20",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

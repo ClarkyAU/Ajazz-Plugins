@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows the **real battery percentage** of your Corsair device, with a picture of the device. Corsair's own iCUE app only shows Low, Medium or High. It also shows when the headset is charging (animated) and when it is switched off.
 
 - **Plugin ID:** `com.clarkyau.icuebattery`
-- **Version:** 1.2.0 (24 Dec 2026)
+- **Version:** 1.2.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, and Corsair iCUE running. Nothing else to install: it runs on the Node 20 inside the Ajazz software, with a small program of its own (`icue.exe`) that asks iCUE.
 - **Made with:** an HS80 MAX Wireless headset. Other Corsair devices should show their battery percentage but are untested.
 

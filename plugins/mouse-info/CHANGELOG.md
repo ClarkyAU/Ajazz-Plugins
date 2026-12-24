@@ -2,6 +2,10 @@
 
 Newest first. Versions up to 1.3.0 were built, tested and installed on 21 Oct 2026.
 
+## 1.5.1 - 2026-12-25
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 1.5.0 - 2026-12-24
 
 - Much lighter: `mouse.exe`, a small program that is part of the plugin, listens to the mouse. It replaces PowerShell and needs a fraction of its memory.

@@ -2,6 +2,9 @@
 
 Newest first.
 
+## 1.4.1 (25 Dec 2026)
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 1.4.0 (24 Dec 2026)
 - Much lighter: Windows is read without PowerShell, only for what your keys show, and far less data is sent to the deck.
 - `vitals.exe`, a small program that is part of the plugin, replaces the PowerShell helper (about 10 to 15 MB of memory instead of 46 MB). It no longer looks up network adapters every second or rebuilds its counters every 30 seconds.

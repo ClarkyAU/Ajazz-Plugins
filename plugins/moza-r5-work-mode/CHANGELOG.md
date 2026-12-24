@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 0.7.1 - 2026-12-25
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 0.7.0 - 2026-12-24
 
 - Switches quicker and no longer uses PowerShell: `moza.exe`, a small program that is part of the plugin, runs only while the mode is being changed.

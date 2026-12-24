@@ -1,5 +1,5 @@
 {
-  "version": "2.3.0",
-  "sha256": "bbd87e2430cffda968cede39f3bcca95e4c207041c78c49b1614819713c0ab70",
-  "notes": "Much lighter: every key only gets its own part of a joined picture and is only sent when it looks different, and the plugin needs far less memory."
+  "version": "2.3.1",
+  "sha256": "1213ca424700365c226e5087d305268a9f044b9ea82872d1720b31164b551c3c",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

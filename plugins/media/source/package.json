@@ -1,6 +1,6 @@
 {
   "name": "com.clarkyau.nowplaying",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "Now Playing for the Ajazz AKP153E (Stream Dock software): album art, track info, time and progress across keys, plus media controls.",
   "author": "clarkyau",

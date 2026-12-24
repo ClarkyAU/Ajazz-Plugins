@@ -7,7 +7,7 @@
   "Category": "Now Playing",
   "CategoryIcon": "static/plugin.png",
   "CodePathWin": "plugin/index.js",
-  "Version": "2.3.0",
+  "Version": "2.3.1",
   "URL": "",
   "OS": [
     {

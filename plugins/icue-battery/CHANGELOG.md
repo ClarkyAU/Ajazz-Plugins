@@ -2,6 +2,10 @@
 
 Newest first.
 
+## 1.2.1 - 2026-12-25
+
+- The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one.
+
 ## 1.2.0 - 2026-12-24
 
 - Much lighter: reading iCUE no longer uses PowerShell, and the memory that grew for as long as the Ajazz software was open is fixed.

@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It puts a **Moza R5 wheel base into Standby or back into Work Mode** from one key, and can do it **automatically when the cockpit smart plug turns on or off**. Moza Pit House has this switch (Base > Miscellaneous > Current Mode) but no shortcut for it, and Moza's own SDK has no call for it.
 
 - **Plugin ID:** `com.clarkyau.mozabase`
-- **Version:** 0.7.0 (24 Dec 2026)
+- **Version:** 0.7.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer, the Ajazz software, Moza Pit House installed in its normal place, and a Moza R5 on USB. Nothing else to install: it runs on the Node 20 inside the Ajazz software.
 - **Made with:** a Moza R5 base and Pit House 1.4.1.13. Other Moza bases use the same command in the open-source Boxflat project but are untested here.
 

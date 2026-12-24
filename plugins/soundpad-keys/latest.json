@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "sha256": "76e29af8ee5b78b8192dfff286f0c741e520f9a7b7e292913009f608cf7770b9",
-  "notes": "Removed: the button that moved keys from the old Soundpad plugin. It was only needed once."
+  "version": "1.1.1",
+  "sha256": "e3c43bc9974961c94b8f39bb5599924a06c3a45171eaf88655a58749ee263299",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }

@@ -1,6 +1,6 @@
 # Smart Home plugin for the Ajazz AKP153E (Stream Dock software)
 
-Plugin ID `com.clarkyau.smarthome` · author clarkyau · version 2.2.0
+Plugin ID `com.clarkyau.smarthome` · author clarkyau · version 2.2.1
 
 Controls Tuya-based Wi-Fi devices (Smart Life app, Arlec Grid Connect,
 Brilliant, Mirabella, …) from Ajazz / Stream Dock keys. Devices are reached

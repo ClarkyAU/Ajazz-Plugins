@@ -130,7 +130,7 @@
   "CategoryIcon": "static/category.png",
   "CodePathWin": "plugin/index.js",
   "CodePathMac": "plugin/index.js",
-  "Version": "1.5.0",
+  "Version": "1.5.1",
   "URL": "https://www.truenas.com/",
   "OS": [
     {

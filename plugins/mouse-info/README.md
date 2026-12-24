@@ -3,7 +3,7 @@
 A plugin for the Ajazz "Stream Dock AJAZZ Global" software (3.10.x) on the AKP153E (5 x 3 keys plus the side screen). It shows your wireless mouse's **battery level**, **how it is connected** (wireless, cable or Bluetooth) and **which profile** is active, with its DPI or polling rate.
 
 - **Plugin ID:** `com.clarkyau.mouseinfo`
-- **Version:** 1.5.0 (24 Dec 2026)
+- **Version:** 1.5.1 (25 Dec 2026)
 - **Needs:** Windows 10 or newer and the Ajazz software. Nothing else to install: it runs on the Node 20 inside the Ajazz software, with a small program of its own (`mouse.exe`) that listens to the mouse. The Profile key needs Glorious Core (it reads the profile Core saved).
 - **Made with:** a Glorious Model I 2 Wireless.
 

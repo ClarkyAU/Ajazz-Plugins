@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
-  "sha256": "ee94ed458df09aef80419d6cc5723c779f460a0340eae57b6f2a25bfae2fff2c",
-  "notes": "Much lighter: Windows is read without PowerShell, only for what your keys show, and far less data is sent to the deck."
+  "version": "1.4.1",
+  "sha256": "a9c3cb6b17bcf81f2bd2fa75355a2bfd2e26222cd731a96badcf041f63405ae4",
+  "notes": "The Update button looks for the newest version at the moment you press it. It used to install the one found by the last daily check, which could be an older one."
 }
