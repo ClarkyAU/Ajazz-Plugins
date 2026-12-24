@@ -1,58 +1,39 @@
 # Ajazz Plugins
 
-Plugins for the **Ajazz "Stream Dock AJAZZ Global"** software (3.10.x) on the **AKP153E** (5 x 3 keys plus the side screen). Windows 10 or newer.
+Plugins for the **Ajazz AKP153E** and its "Stream Dock AJAZZ Global" software (3.10.x). They need Windows 10 or newer.
 
-## The plugins
+| Plugin | What it does | Download |
+|---|---|---|
+| [**Bambu Monitor**](plugins/bambu-monitor) | Bambu Lab printer status, temperatures, filament and controls | [2.2.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/bambu-monitor/releases/com.clarkyau.bambumonitor-2.2.0.zip) |
+| [**iCUE Battery**](plugins/icue-battery) | Real battery percentage of a Corsair headset | [1.1.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/icue-battery/releases/com.clarkyau.icuebattery-1.1.0.zip) |
+| [**Mouse Info**](plugins/mouse-info) | Wireless mouse battery, connection and profile | [1.4.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/mouse-info/releases/com.clarkyau.mouseinfo-1.4.0.zip) |
+| [**Moza R5 Work Mode**](plugins/moza-r5-work-mode) | Switches a Moza R5 wheel base between Standby and Work | [0.6.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/moza-r5-work-mode/releases/com.clarkyau.mozabase-0.6.0.zip) |
+| [**Now Playing**](plugins/media) | Album art, title, progress and media buttons | [2.2.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/media/releases/com.clarkyau.nowplaying-2.2.0.zip) |
+| [**Smart Home**](plugins/smart-home) | Turns Tuya / Smart Life devices on and off | [2.1.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/smart-home/releases/com.clarkyau.smarthome-2.1.0.zip) |
+| [**Soundpad patch**](plugins/soundpad) | Makes the Ajazz store's Soundpad plugin play the right sounds | [1.1.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/soundpad/releases/com.hotspot.soundpad-patch-1.1.0.zip) |
+| [**System Vitals**](plugins/sensors) | CPU, memory, graphics card, disks, network and sensors | [1.3.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/sensors/releases/com.clarkyau.sysvitals-1.3.0.zip) |
+| [**TrueNAS**](plugins/truenas) | Live TrueNAS stats, and starting and stopping apps | [1.4.0](https://github.com/ClarkyAU/Ajazz-Plugins/raw/main/plugins/truenas/releases/com.clarkyau.truenas-1.4.0.zip) |
 
-| Plugin | What it does | ID | Version | Folder |
-|---|---|---|---|---|
-| **Bambu Monitor** | Bambu Lab printer status, temperatures, filament and controls | `com.clarkyau.bambumonitor` | 2.2.0 | [plugins/bambu-monitor](plugins/bambu-monitor) |
-| **iCUE Battery** | Real battery % of a Corsair headset | `com.clarkyau.icuebattery` | 1.1.0 | [plugins/icue-battery](plugins/icue-battery) |
-| **Media (Now Playing)** | Album art, title, progress and media buttons | `com.clarkyau.nowplaying` | 2.2.0 | [plugins/media](plugins/media) |
-| **Mouse Info** | Wireless mouse battery, connection and profile | `com.clarkyau.mouseinfo` | 1.4.0 | [plugins/mouse-info](plugins/mouse-info) |
-| **Moza R5 Work Mode** | Moza R5 base Standby / Work from one key | `com.clarkyau.mozabase` | 0.6.0 | [plugins/moza-r5-work-mode](plugins/moza-r5-work-mode) |
-| **System Vitals** | CPU, memory, GPU, disks, network, sensors | `com.clarkyau.sysvitals` | 1.3.0 | [plugins/sensors](plugins/sensors) |
-| **Smart Home** | Tuya / Smart Life devices on and off | `com.clarkyau.smarthome` | 2.1.0 | [plugins/smart-home](plugins/smart-home) |
-| **Soundpad patch** | Fixes wrong sounds in the store Soundpad plugin | patches `com.hotspot.soundpad` | 1.1.0 | [plugins/soundpad](plugins/soundpad) |
-| **TrueNAS** | Live TrueNAS stats, start/stop apps | `com.clarkyau.truenas` | 1.4.0 | [plugins/truenas](plugins/truenas) |
+Click a plugin's name for its keys, settings and what it needs.
 
-## How the repo is laid out
+## Install
 
-```
-plugins/<name>/        one folder per plugin
-  README.md            what it does, keys, settings, what is tested
-  CHANGELOG.md         versions, newest first
-  NOTES.md             decisions, lessons, known issues
-  releases/            installable zip + source zip for each version.
-                       The plain zip holds the installers (install.bat with
-                       install.ps1, uninstall.bat) and the plugin files.
-  latest.json          the newest version; the Update button reads it
-  source/              full source, tests, build scripts
-shared/
-  updater/             the Update button, installer and release script most plugins use
-templates/
-  plugin-template/     starting point for every new plugin
-docs/
-  plugin-lessons.md    general lessons that apply to all plugins
-  moza-r5-standby-result.md   how the Moza Standby command was found
-```
+1. Download the plugin from the table and unzip the whole thing.
+2. Double-click `install.bat` in the unzipped folder. It closes the Ajazz software, installs the plugin and opens the software again.
+3. Drag the plugin's keys onto your deck. Settings are in the panel that opens when you click a key.
 
-## Installing a plugin
+The Soundpad patch needs **Soundpad Integration** from the Ajazz store installed first.
 
-1. Open the plugin's `releases/` folder and download the file without `-source` in its name (for example `com.clarkyau.truenas-1.4.0.zip`).
-2. Unzip it fully (don't run it from inside the zip) and double-click `install.bat`. Keep the `.ps1` files next to it.
-3. Restart the Ajazz software from the tray.
+## Update
 
-Settings are changed in the Ajazz settings panel. `uninstall.bat` (in the same unzipped folder) removes the plugin but keeps your settings.
+Click any of the plugin's keys and find **Version** in its settings. Press **Check for updates**, then **Update to ...**. Your keys and settings are kept.
 
-## Updating a plugin
+If there's no **Version** section, your copy is from before the Update button. Install the new version once as above.
 
-Click any key of the plugin and look under **Version** in its settings: **Check for updates**, then **Update to ...**. Your keys and settings are kept. An older copy without that button needs `install.bat` one more time.
+## Uninstall
 
-## Adding or updating a plugin
+Double-click `uninstall.bat` in the unzipped folder. Your key settings are kept.
 
-- Only touch your own `plugins/<name>/` folder. The exception is `shared/updater/`: a change there is copied into every plugin that uses it.
-- Raise the version and add it to `CHANGELOG.md`. The first line under it is what the Update button shows.
-- Run `npm run release` (Media and TrueNAS: `npm run package`). It puts both zips in `releases/` and writes `latest.json`. Merging that into `main` offers the update to every installed copy, so never change a zip that has been merged.
-- Update the table above.
-- Never commit accounts, keys, tokens, saved settings or logs.
+## Working on the plugins
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how the repo is laid out, the rules and how to release a version.
