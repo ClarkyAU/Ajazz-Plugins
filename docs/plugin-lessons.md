@@ -24,7 +24,7 @@ PowerShell 5.1 and C#
 - A helper must exit when stdin closes or its parent is gone.
 - Spawn by full path: `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File`. Use Sysnative if Node is 32-bit. Add a BOM when writing a .ps1 at runtime.
 - .ps1 and C# files: ASCII, CRLF. JSON with InvariantCulture.
-- Node cannot call a DLL: use a PowerShell helper and cache the compiled result by source hash.
+- Node cannot call a DLL. Use a small C# program, built with the plugin (`compile()` in `shared/updater/release.js`): 5-15 MB. The same code in PowerShell took 40-160 MB and a second to start [HW]. It has to be C# 5.
 - Elevation: `Start-Process -Verb RunAs -Wait` plus a status file.
 - Installers: check `Get-AuthenticodeSignature` = Valid. Download from `releases/latest/download/<asset>`.
 - Stop-Process: strict name match. Never stop Ajazz or node.
@@ -57,11 +57,22 @@ Acting on a device state safely
 - `pluginUUID` changes on every run: store things by plugin ID. At start the plugin knows of no keys on the deck.
 - `willAppear` can arrive before `didReceiveGlobalSettings`: draw a waiting picture, then redraw. Start reading the outside source only after saved settings arrive (or after a 2.5 s timeout).
 - Manifest: `Controllers []` with `ShowTitle false` = action works on the main keys and the side screen.
-- Settings panel: `setSettings` + `sendToPlugin`. The plugin sends state about every 3 s, so never rebuild open controls.
+- Settings panel: `setSettings` + `sendToPlugin`. Send state only when it changed, and never rebuild open controls.
 - `setImage` is dropped while any plugin has a full-screen image active, until `exitFullScreen`. A page change re-sends all images.
 - Pages live in `profiles\<ID>.sdProfile\manifest.json`. Keys are "col,row" in hardware order. Editing while Ajazz runs is OK: commit with expectedMtimeMs and keep the backups.
 - Global settings are tied to the plugin ID, so a new ID loses them.
 - Key numbering: the host reports {column,row} in reading order (index = row*5 + column). `layout.js` converts to the plugin's own numbering.
+
+## Keep it light
+Measured on the author's PC, 24 Dec 2026.
+- The software draws every picture it gets, also an identical one. Keep the last picture of each key and send only a different one.
+- Joined keys: give each key only its own part of the picture. A graph over 13 keys was 13 whole graphs.
+- No timer while nothing needs it: no key on the open page, no settings panel open, nothing moving.
+- Node's `fetch` and address lookup start four helper threads that stay (+32 MB reserved). Use `https` with `lookup` from `updater/web.js`.
+- Load large tables, fonts and wasm when they are first needed.
+- Reading other programs' windows with UI Automation leaks memory in both when the whole tree is walked again and again. Find the element once and read only that.
+- Compare RAM as "private working set", and reserved memory as "private bytes". Task Manager's "Memory" is the first.
+- Log changes, not readings. Limit the size (512 KB, one old file).
 
 ## Rename / migrate
 - Back up the manifest. Text-replace old ID with new ID (a JSON library reformats the file).
@@ -84,11 +95,10 @@ Acting on a device state safely
 - Build, then test, then zip. Tests run the built bundle.
 - A release must not contain what tests left in the built folder (logs, saved data). Node on Windows gives `fs.cpSync`'s filter paths that start with `\\?\`, so comparing them with normal paths never matches.
 - Pictures with text that a build draws depend on the computer's fonts (without Inter, text changes or disappears). Store the finished pictures and let the build copy them.
-- Every plugin has an Update button: a new plugin gets `source/updater/plugin.json`, see `shared/updater/README.md`.
-- Build zip = plugin folder, install.bat, uninstall.bat, install.ps1, README. Source zip = source + scripts + tests, without node_modules, out/ and test/out/.
+- Every plugin has an Update button: a new plugin gets `source/updater/plugin.json`, see `shared/updater/README.md`. That also makes it work with the store.
+- Build zip = plugin folder and `plugin.json`, made by `npm run release`. Source zip = source + scripts + tests, without node_modules, out/ and test/out/.
 - Fakes: Ajazz host (Node 20.8.1), a fake service (HTTPS/WS, self-signed, scripted, records calls).
 - Settings panel: headless Chromium. Check messages, visibility, and that an open select stays open.
-- Run the real install.ps1 under PS7 on Linux with a copy of the real profile.
 - Image checks: no text under 19, nothing leaving the key, PNG is 144x144 and valid, not blank.
 - Prove the tests can fail: break the code on purpose and expect a FAIL.
 - Remembered readings belong to one source: key them by source.
