@@ -26,9 +26,10 @@ From Soundpad's own documentation and example (https://www.leppsoft.com/soundpad
 | | Old plugin with the patch | Soundpad Keys |
 |---|---|---|
 | Programs | 2 | 1 |
-| RAM | 16 MB | 11 MB |
+| RAM in the Ajazz software | 16 MB | 16 MB (1.0.0, soon after it started) |
+| RAM with a pretend deck | not measured | 11 MB |
 | On the disk | 57 MB | 0.25 MB |
 
-The old one was measured in the Ajazz software, the new one with a pretend deck. From a press to the command at Soundpad takes about 2 ms.
+The difference between 16 and 11 MB is not explained yet. Opening the settings is not the cause (tried with 1.0.0 and 1.1.0). Measure 1.1.0 in the Ajazz software after a few hours. From a press to the command at Soundpad takes about 2 ms.
 - `fs.rm` with a callback starts four helper threads that stay and reserve 32 MB, like all of Node's file functions without `Sync`.
 - A connection of our own instead of the `ws` library saved less than 1 MB, so we kept `ws` like the other plugins.
